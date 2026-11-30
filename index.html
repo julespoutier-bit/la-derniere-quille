@@ -2185,9 +2185,10 @@ function boucle(ms){
   const dt=avant===null?0:Math.min(ligne?.25:.06,brut);
   avant=ms;reserve+=dt;
   if(enPause)reserve=0;
-  while(reserve>=PAS){simuler(PAS);reserve-=PAS;}
-  if(!enPause)tictac(dt);
-  if(pret){rendre(dt);surimpression();}
+  /* une erreur ponctuelle ne doit jamais figer le jeu : on la signale et on continue */
+  try{while(reserve>=PAS){simuler(PAS);reserve-=PAS;}}catch(e){reserve=0;console.error(e);}
+  try{if(!enPause)tictac(dt);}catch(e){console.error(e);}
+  if(pret){try{rendre(dt);}catch(e){console.error(e);}try{surimpression();}catch(e){console.error(e);}}
   requestAnimationFrame(boucle);
 }
 function lancer(data){
