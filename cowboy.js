@@ -263,6 +263,16 @@ function majHudCowboy(){
   if(h._html!==html){h.innerHTML=html;h._html=html;}
 }
 /* ---------- dessin ---------- */
+/* une corde souple : elle pend un peu et fait de petits zigzags qui ondulent */
+function cordeOndulee(L,a,b,amp){
+  const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,b[1]-a[1],dz)||1e-6,h=Math.hypot(dx,dz)||1e-6,px=-dz/h,pz=dx/h;
+  const n=Math.max(4,Math.round(l/.22));let prev=a;
+  for(let k=1;k<=n;k++){
+    const u=k/n,env=Math.sin(u*Math.PI),z=(k%2?1:-1)*amp*env*(.75+.25*Math.sin(horloge*9+k)),pend=-env*Math.min(.35,l*.06);
+    const p=k===n?b:[a[0]+dx*u+px*z,a[1]+(b[1]-a[1])*u+pend,a[2]+dz*u+pz*z];
+    ajouter(L.corde,segment(prev,p,.012),C_NOIR,0);prev=p;
+  }
+}
 function scenoCowboy(L,dt){
   const moi=moiCB();
   for(const [i,a] of cb.j.entries()){
@@ -278,11 +288,11 @@ function scenoCowboy(L,dt){
   const cow=cb.j.find(b=>b&&b.cow);
   if(cow){
     const main=[cow.x,1.45,cow.z];
-    if(cb.lasso){const l=cb.lasso;L.corde&&ajouter(L.corde,segment(main,[l.x,l.y,l.z],.012),C_NOIR,0);
+    if(cb.lasso){const l=cb.lasso;cordeOndulee(L,main,[l.x,l.y,l.z],.07);
       ajouter(L.mire,M.tout(M.tr(l.x,l.y,l.z),M.rx(Math.PI/2),M.ech(.38,.38,.25)),C_NOIR,0);}
     else ajouter(L.mire,M.tout(M.tr(cow.x,1.85,cow.z),M.ry(horloge*9),M.rx(Math.PI/2+.25),M.ech(.34,.34,.22)),C_NOIR,0);  /* le lasso tournoie */
     let p=[cow.x-Math.sin(cow.cap)*.5,.8,cow.z-Math.cos(cow.cap)*.5];
-    for(const q of cb.chaine){const a=cb.j[q];if(!a)continue;const n=[a.x,.45,a.z];ajouter(L.corde,segment(p,n,.01),C_NOIR,0);p=n;}
+    for(const q of cb.chaine){const a=cb.j[q];if(!a)continue;const n=[a.x,.45,a.z];cordeOndulee(L,p,n,.05);p=n;}
   }
 }
 /* le cheval : un cube de papier, des allumettes pour pattes, un bâtonnet et un haricot pour tête ; dessus, une boule rouge */

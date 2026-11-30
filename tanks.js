@@ -12,8 +12,8 @@ REGLAGES.tanks=[
   {c:'duree',n:'Durée de la manche',min:0,max:900,pas:30,d:300,u:'temps',zero:'illimitée'},
   {c:'obstacles',n:'Obstacles',min:0,max:24,pas:1,d:12}
 ];
-const TK={A:26,HM:1.3,R:.62,H_TUBE:.74};
-let tk={R:defauts('tanks'),j:[],obst:[],murs:[],roquettes:[],lacet:0,tangage:.4,dernierTir:-9,compte:0,graine:1};
+const TK={A:26,HM:1.3,R:.62,H_TUBE:.74,TOUCHE:.86};
+let tk={R:defauts('tanks'),j:[],obst:[],murs:[],roquettes:[],touchees:new Set(),lacet:0,tangage:.4,dernierTir:-9,compte:0,graine:1};
 function construireArene(n,graine){
   const e=hasard(graine),A=TK.A,h=A/2,E=.3,obst=[];
   const murs=[{x0:-h-E,x1:h+E,z0:-h-E,z1:-h},{x0:-h-E,x1:h+E,z0:h,z1:h+E},{x0:-h-E,x1:-h,z0:-h,z1:h},{x0:h,x1:h+E,z0:-h,z1:h}];
@@ -51,7 +51,7 @@ function demarrerTanks(R){
     const k=ici.indexOf(i),a=k/ici.length*Math.PI*2,r=TK.A*.38,x=Math.sin(a)*r,z=Math.cos(a)*r,c=Math.atan2(-x,-z);
     return {x,z,cap:c,tourelle:c,vies:R.vies,vx:0,vz:0,mort:false,tombe:0,choc:0,cible:null,age:0,chenille:0};
   });
-  tk.roquettes=[];tk.dernierTir=-9;tk.compte=0;
+  tk.roquettes=[];tk.dernierTir=-9;tk.compte=0;tk.touchees=new Set();
   const o=tk.j[moiTK()];tk.lacet=o?o.tourelle:0;tk.tangage=.4;
   majHudTanks();
 }
@@ -77,8 +77,11 @@ function simulerTanks(dt){
     r.age+=dt;r.x+=r.dx*r.v*dt;r.z+=r.dz*r.v*dt;
     if(r.boum)continue;
     if(dansMur(r.x,r.z,tk.murs,.05)||Math.abs(r.x)>TK.A||Math.abs(r.z)>TK.A){exploser(r);continue;}
-    if(o&&!o.mort&&!(r.de===moi&&r.age<.4)&&Math.hypot(r.x-o.x,r.z-o.z)<TK.R+.12)
-      evenement({e:'touche',id:r.id,q:moi,v:o.vies-1,x:r2(r.x),z:r2(r.z)});
+    /* c'est le tireur qui juge, d'après ce qu'il voit : si la roquette passe sur un tank à son écran, elle le touche */
+    if(r.de===moi)for(const [i,b] of tk.j.entries()){
+      if(!b||b.mort||(i===moi&&r.age<.5))continue;
+      if(Math.hypot(r.x-b.x,r.z-b.z)<TK.TOUCHE){evenement({e:'touche',id:r.id,q:i,x:r2(r.x),z:r2(r.z)});break;}
+    }
   }
   tk.roquettes=tk.roquettes.filter(r=>!(r.boum&&r.age-r.boum>.6)&&r.age<6);
   if(arbitre()){
@@ -110,9 +113,10 @@ function evTanks(de,m,hote){
     const a=tk.j[de];if(a)a.recul=.25;
     bip(140,.3,'sawtooth',.15,2.2);
   }else if(m.e==='touche'){
+    if(tk.touchees.has(m.id))return;tk.touchees.add(m.id);  /* une roquette ne touche qu'une fois */
     const a=tk.j[m.q],r=tk.roquettes.find(x=>x.id===m.id);
     if(r&&!r.boum){r.x=m.x;r.z=m.z;exploser(r);}
-    if(a&&!a.mort){a.vies=Math.max(0,m.v);a.choc=.5;
+    if(a&&!a.mort){a.vies=Math.max(0,a.vies-1);a.choc=.5;
       if(a.vies<=0){a.mort=true;a.tombe=0;crier(a.x,-a.z,'KAPUT !');}
       if(m.q===moiTK())bip(90,.5,'square',.2,.5);majHudTanks();}
   }
@@ -193,12 +197,12 @@ function scenoTanks(L,dt){
   /* les quilles-roquettes, couchées, et leur flamme de papier découpé qui frétille */
   for(const r of tk.roquettes){
     if(r.boum)continue;
-    const a=Math.atan2(r.dx,r.dz),base=M.tout(M.tr(r.x,TK.H_TUBE,r.z),M.ry(a),M.rx(Math.PI/2),M.ech(.8,.8,.8));
+    const a=Math.atan2(r.dx,r.dz),base=M.tout(M.tr(r.x,TK.H_TUBE,r.z),M.ry(a),M.rx(Math.PI/2),M.ech(1.05,1.05,1.05));
     ajouter(L.quilles,base,[.985,.982,.975],2,0);ajouter(L.contours,base,C_NOIR,7,.0095);
     const queue=M.tout(M.tr(r.x,TK.H_TUBE,r.z),M.ry(a));
-    [[.11,.42,[.86,.05,.05]],[.08,.3,[.97,.6,.1]],[.05,.2,[.98,.97,.94]]].forEach(([ray,lg,col],k)=>{
+    [[.055,.24,[.86,.05,.05]],[.04,.17,[.97,.6,.1]],[.025,.11,[.98,.97,.94]]].forEach(([ray,lg,col],k)=>{
       const fr=1+.35*Math.sin(horloge*40+k*2+r.id);
-      const m=M.mul(queue,M.tout(M.tr(0,0,-.27),M.rx(-Math.PI/2),M.rz(horloge*8*(k%2?1:-1)),M.ech(ray,lg*fr,ray)));
+      const m=M.mul(queue,M.tout(M.tr(0,0,-.31),M.rx(-Math.PI/2),M.rz(horloge*8*(k%2?1:-1)),M.ech(ray,lg*fr,ray)));
       ajouter(L.flamme,m,col,4);if(k===0)ajouter(L.flammeC,m,C_NOIR,7,.008);
     });
   }
