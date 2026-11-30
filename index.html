@@ -127,6 +127,11 @@ h1 span{display:block}
 .joueurs button{border:0;background:#fff;color:var(--noir);box-shadow:inset 0 0 0 1.5px var(--noir);padding:2px 7px;font-size:1.05em}
 .joueurs button.boule{background:var(--rouge);color:#fff;box-shadow:none}
 .joueurs i{font-style:normal;opacity:.65}
+/* état du réseau */
+.reseau{white-space:pre-line;font-size:.86em;opacity:.8}
+#reseau-jeu{position:fixed;left:12px;bottom:74px;max-width:46vw;font-size:12px;font-weight:700;color:var(--noir);background:rgba(243,242,238,.85);padding:2px 8px;pointer-events:none}
+#reseau-jeu:empty{display:none}
+#reseau-jeu.alarme{color:#fff;background:var(--rouge)}
 </style>
 </head>
 <body>
@@ -149,6 +154,7 @@ h1 span{display:block}
 </div>
 <div id="outils"><button id="mode" type="button">Vue unique (V)</button><button id="son" type="button">Son activé</button></div>
 <div id="pseudos"></div>
+<div id="reseau-jeu" aria-live="polite"></div>
 <div class="filet" id="f1"></div><div class="filet" id="f2"></div>
 <div id="ecran"><div id="affiche">
   <canvas id="fond" aria-hidden="true"></canvas>
@@ -1404,7 +1410,7 @@ function appliquerPaquet(i,p){
 }
 function etatReseau(){
   return {t:'etat',m:ligne.manche,temps:t,tj:tempsJeu,bar:barrieres,al:alerte,n:lancees,dt:dernierTir,v:visee,
-    q:quilles.map((J,i)=>!enJeu(J)?0:locale(i)?paquet(J):J.recu||0)};
+    q:quilles.map((J,i)=>!enJeu(J)?0:locale(i)?paquet(J):J.recu||null)};  /* 0 = absent, null = pas encore de nouvelles */
 }
 function tictac(dt){
   if(!ligne||etat!=='jeu')return;
@@ -1463,6 +1469,7 @@ function recuHote(c,m){
   else if(m.t==='touche'&&enManche){toucheAilleurs(m);diffuser({...m,t:'splash'},c);}
   else if(m.t==='vise'&&enManche&&i===ligne.lanceur)visee=m.v;
   else if(m.t==='tir'&&enManche&&i===ligne.lanceur){visee=m.v;lancerBoule(m.v,.08);}
+  else if(m.t==='ping'&&typeof m.f==='number')c.ips=m.f;
   else if(m.t==='adieu')depart(c);
 }
 function accueillir(c){
@@ -1500,8 +1507,9 @@ function recuInvite(m){
     if(etat==='attente'||(etat==='fin'&&!m.enCours))afficherSalon();
   }else if(m.t==='manche'){
     if(ligne.moi===null||!m.presents[ligne.moi])return;
-    ligne.manche=m.m;ligne.presents=m.presents;ligne.lanceur=m.lanceur;if(m.ps)ligne.pseudos=m.ps;
+    ligne.manche=m.m;ligne.presents=m.presents;ligne.lanceur=m.lanceur;if(m.ps)ligne.pseudos=m.ps;ligne.dernierEtat=performance.now();
     m.s.forEach((s,i)=>scores[i]=s);tempsJeu=m.tj;barrieres=alerte=false;montee=0;demarrer();
+  }else if(m.t==='reseau'){ligne.reseau=m.d;majReseau();
   }else if(m.t==='annule'){
     if(etat!=='attente'){etat='attente';barrieres=alerte=false;boules=[];ligne.enCours=false;afficherSalon();}
   }else if(m.m!==ligne.manche||etat!=='jeu'){
@@ -1509,6 +1517,7 @@ function recuInvite(m){
   }else if(m.t==='boule'){boules.push({...m.b});bip(95,.3,'sine',.25);}
   else if(m.t==='splash')toucheAilleurs(m);
   else if(m.t==='etat'){
+    ligne.dernierEtat=performance.now();
     if(Math.abs(t-m.temps)>.25)t=m.temps;
     tempsJeu=m.tj;if(!jeLance())visee=m.v;dernierTir=t-(m.temps-m.dt);
     if(m.al&&!alerte)bip(740,.35,'square',.12,1);
@@ -1517,7 +1526,8 @@ function recuInvite(m){
     if(lancees!==m.n){lancees=m.n;majHud();}
     m.q.forEach((p,i)=>{
       const J=quilles[i];if(!J||locale(i))return;
-      if(!p){if(enJeu(J)){J.etat='absente';majHud();}return;}
+      if(p===0){if(enJeu(J)){J.etat='absente';majHud();}return;}
+      if(!p)return;
       appliquerPaquet(i,p);
     });
   }else if(m.t==='fin'){
@@ -1571,7 +1581,7 @@ function afficherSalon(erreur){
       +'<p><b>Ton pseudo</b></p>'+champPseudo('OK')
       +'<p><b>Joueurs '+n+'/'+MAXJ+'</b> · touche un nom pour choisir <b>la boule</b> :</p>'
       +'<div class="joueurs">'+ici.map(i=>'<button type="button" data-j="'+i+'"'+(i===ligne.lanceur?' class="boule"':'')+'>'+(i===ligne.lanceur?'● ':'')+esc(nomJoueur(i))+(scores[i]?' <i>'+scores[i]+'</i>':'')+'</button>').join('')+'</div>'
-      +'<p>'+(n>1?'Lance quand tu veux.':'Il faut au moins une quille : envoie le lien.')+'</p>':'<p>Création de la partie…</p>';
+      +'<p>'+(n>1?'Lance quand tu veux.':'Il faut au moins une quille : envoie le lien.')+'</p><p id="reseau" class="reseau"></p>':'<p>Création de la partie…</p>';
     b.hidden=false;b.textContent='Lancer';b.disabled=n<2;
   }else if(!ligne.connecte)h='<p>Connexion à la partie…</p>';
   else if(ligne.moi===null){
@@ -1581,8 +1591,8 @@ function afficherSalon(erreur){
   }
   else h='<p><b>Tu es '+esc(nomJoueur(ligne.moi))+'</b>.</p><p>'+(jeLance()?'<b>C’est toi la boule</b> : vise à la souris et clique.'
       :'La boule : <b>'+esc(nomJoueur(ligne.lanceur))+'</b>. Bouge avec les flèches ou ZQSD, saute avec Espace ou Ctrl.')+'</p><p>'
-      +(ligne.enCours?'Manche en cours : tu entres à la suivante.':'L’hôte va lancer la manche.')+'</p>';
-  $('salon').innerHTML=h;$('ecran').hidden=false;dessinerAffiche();
+      +(ligne.enCours?'Manche en cours : tu entres à la suivante.':'L’hôte va lancer la manche.')+'</p><p id="reseau" class="reseau"></p>';
+  $('salon').innerHTML=h;majReseau();$('ecran').hidden=false;dessinerAffiche();
   const champ=$('pseudo');  /* le salon se redessine quand quelqu'un arrive : on garde la saisie */
   if(champ){champ.value=saisie!==null?saisie:ligne.hote?ligne.pseudos[0]:(memoire('pseudo')||'');if(!ligne.hote&&(focus||saisie===null))champ.focus();else if(focus)champ.focus();}
 }
@@ -1619,11 +1629,48 @@ function appliquerRole(){
   majHud();
 }
 /* signe de vie : un joueur muet trop longtemps est considéré comme parti */
-setInterval(()=>{
+setInterval(async()=>{
   if(!ligne||ligne.mort)return;
-  if(ligne.hote){diffuser({t:'ping'});for(const c of [...ligne.conns])if(performance.now()-c.vu>SILENCE)depart(c);}
-  else if(ligne.connecte){versHote({t:'ping'});if(performance.now()-ligne.vu>SILENCE)echec('Connexion perdue avec l’hôte.');}
+  if(ligne.hote){
+    diffuser({t:'ping'});for(const c of [...ligne.conns])if(performance.now()-c.vu>SILENCE)depart(c);
+    /* bilan réseau : ping, type de liaison, fluidité de chacun */
+    const d=new Array(MAXJ).fill(0);d[0]=[null,'hôte',Math.round(ips)];
+    for(const c of ligne.conns){const i=ligne.invites.indexOf(c);if(i<=0)continue;
+      const m=await mesurer(c.peerConnection).catch(()=>null);d[i]=[m?m.rtt:null,m?m.route:'',c.ips||0];}
+    ligne.reseau=d;diffuser({t:'reseau',d});majReseau();
+  }else if(ligne.connecte){
+    versHote({t:'ping',f:Math.round(ips)});if(performance.now()-ligne.vu>SILENCE)echec('Connexion perdue avec l’hôte.');
+    majReseau();
+  }
 },1000);
+/* par où passe la liaison : réseau local, internet, ou serveur relais (lent) */
+async function mesurer(pc){
+  if(!pc||!pc.getStats)return null;
+  const st=await pc.getStats(),par={};let paire=null;st.forEach(r=>par[r.id]=r);
+  st.forEach(r=>{if(r.type==='transport'&&r.selectedCandidatePairId)paire=par[r.selectedCandidatePairId];});
+  if(!paire)st.forEach(r=>{if(r.type==='candidate-pair'&&r.state==='succeeded'&&(r.nominated||r.selected))paire=r;});
+  if(!paire)return null;
+  const types=[par[paire.localCandidateId],par[paire.remoteCandidateId]].map(c=>c&&c.candidateType);
+  return {rtt:paire.currentRoundTripTime!=null?Math.round(paire.currentRoundTripTime*1000):null,
+    route:types.includes('relay')?'relais':types.every(x=>x==='host')?'réseau local':'internet'};
+}
+function majReseau(){
+  const d=ligne&&ligne.reseau;
+  const texte=!d?'':d.map((x,i)=>!x?'':nomCourt(i)+' : '+(i===0?'hôte':(x[0]!=null?x[0]+' ms':'… ms')+(x[1]?' · '+x[1]:''))+(x[2]?' · '+x[2]+' i/s':'')).filter(Boolean).join('\n');
+  const el=$('reseau');if(el&&el.textContent!==texte)el.textContent=texte;
+  /* en jeu : une ligne discrète, en rouge si quelque chose cloche */
+  const j=$('reseau-jeu');if(!j)return;
+  let ligneJ='',alarme=false;
+  if(ligne&&!ligne.mort&&etat==='jeu'){
+    if(!ligne.hote&&performance.now()-(ligne.dernierEtat||0)>1000){ligneJ='L’hôte ne répond plus : son onglet est peut-être en arrière-plan.';alarme=true;}
+    else if(d){
+      const autres=d.map((x,i)=>i>0&&x?nomCourt(i)+' '+(x[0]!=null?x[0]+' ms':'')+(x[1]==='relais'?' relais':''):'').filter(Boolean);
+      ligneJ=(ligne.hote?'Toi (hôte) ':'Hôte ')+(d[0]?d[0][2]:'?')+' i/s · '+autres.join(' · ');
+      alarme=(d[0]&&d[0][2]<30)||d.some((x,i)=>i>0&&x&&(x[1]==='relais'||x[0]>150));
+    }
+  }
+  if(j.textContent!==ligneJ)j.textContent=ligneJ;j.classList.toggle('alarme',alarme);
+}
 addEventListener('pagehide',()=>{if(ligne&&!ligne.mort){if(ligne.hote)diffuser({t:'adieu'});else versHote({t:'adieu'});}});
 addEventListener('hashchange',()=>location.reload());
 function appuiPrincipal(){
@@ -1673,8 +1720,10 @@ $('mode').addEventListener('click',basculer);
 $('son').addEventListener('click',()=>{muet=!muet;$('son').textContent=muet?'Son coupé':'Son activé';cv.focus();});
 
 let avant=null,reserve=0,pret=false;
+let ips=60;  /* images par seconde, lissées : un hôte qui rame fait ramer tout le monde */
 function boucle(ms){
-  const dt=avant===null?0:Math.min(ligne?.25:.06,(ms-avant)/1000);
+  const brut=avant===null?0:(ms-avant)/1000;if(brut>0)ips+=(Math.min(240,1/brut)-ips)*.05;
+  const dt=avant===null?0:Math.min(ligne?.25:.06,brut);
   avant=ms;reserve+=dt;
   while(reserve>=PAS){simuler(PAS);reserve-=PAS;}
   tictac(dt);
