@@ -18,8 +18,8 @@ body{background:var(--blanc);color:var(--noir);font-family:var(--texte);font-wei
 .filet{position:fixed;top:0;bottom:0;width:6px;background:var(--noir);pointer-events:none}
 .filet[hidden]{display:none}
 /* étiquettes : bandelettes de papier frangé */
-.fiche,.boost,#compteur span,.panneau span,#outils button{position:relative;isolation:isolate;border:0;background:none}
-.fiche::before,.boost::before,#compteur span::before,.panneau span::before,#outils button::before,
+.fiche,.boost,#compteur span,.panneau span,#outils button,.pseudo{position:relative;isolation:isolate;border:0;background:none}
+.fiche::before,.boost::before,#compteur span::before,.panneau span::before,#outils button::before,.pseudo::before,
 .fiche::after,.boost::after,#outils button::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--blanc) var(--grain);background-size:300px;background-blend-mode:multiply;clip-path:var(--frange)}
 .fiche::after,.boost::after,#outils button::after{z-index:-2;background:rgba(0,0,0,.28);transform:translate(2px,3px)}
 .fiche{position:absolute;top:14px;display:flex;gap:14px;align-items:center;padding:7px 14px 7px 32px;font-family:var(--titre);font-weight:700;font-size:20px;line-height:1}
@@ -30,7 +30,7 @@ body{background:var(--blanc);color:var(--noir);font-family:var(--texte);font-wei
 .blanche .fiche{right:14px}
 .mort .fiche{opacity:.5;text-decoration:line-through}
 #v0 .fiche{left:14px}
-.unique .noire .fiche{top:68px}
+.unique:not(.ligne) .noire .fiche{top:68px}
 #compteur{position:absolute;top:2px;left:50%;transform:translateX(-50%);text-align:center}
 #nb{display:block;font-family:var(--titre);font-weight:700;font-size:clamp(56px,11vh,104px);line-height:1;color:var(--rouge);transform:scaleX(.76);font-variant-numeric:tabular-nums;text-shadow:0 0 10px var(--blanc),0 0 4px var(--blanc)}
 #compteur span{display:inline-block;font-size:12px;font-weight:700;white-space:nowrap;padding:2px 10px}
@@ -45,7 +45,7 @@ body{background:var(--blanc);color:var(--noir);font-family:var(--texte);font-wei
 .panneau[hidden]{display:none}
 .panneau svg{width:clamp(54px,9vh,80px);height:auto;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.45))}
 .panneau span{font-family:var(--titre);font-weight:700;font-size:16px;color:var(--rouge);white-space:nowrap;padding:3px 12px;line-height:1.25}
-.unique #v1 .panneau,.unique #v2 .panneau{display:none}
+.unique:not(.ligne) #v1 .panneau,.unique:not(.ligne) #v2 .panneau{display:none}
 @keyframes clignote{to{translate:0 6px}}
 @media (prefers-reduced-motion:reduce){.panneau{animation:none}}
 button{font-family:var(--titre);font-weight:700;cursor:pointer;color:var(--noir)}
@@ -100,9 +100,17 @@ h1 span{display:block}
 .choix button:disabled{opacity:.35;cursor:default}
 /* en ligne : seule sa propre jauge est affichée */
 .ligne .boost{display:none}
-.ligne.moi-0 #j0,.ligne.moi-1 #j1{display:block}
-.moi-0 .blanche .fiche::after,.moi-1 .noire .fiche::after,.moi-2 #v0 .fiche::after{background:var(--rouge);transform:translate(4px,5px)}
+.ligne.moi-quille #j0{display:block}
+.moi-quille #v2 .fiche::after,.moi-lanceur #v0 .fiche::after{background:var(--rouge);transform:translate(4px,5px)}
 #mode[hidden]{display:none}
+/* pseudos au-dessus des quilles */
+#pseudos{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.pseudo{position:absolute;transform:translate(-50%,-100%);font-family:var(--titre);font-weight:700;font-size:15px;line-height:1;padding:3px 7px 4px;white-space:nowrap;color:var(--noir)}
+.pseudo[hidden]{display:none}
+.pseudo.sombre{color:#fff}
+.pseudo.sombre::before{background:#141414}
+.pseudo.moi{color:var(--rouge)}
+.pseudo.hors{text-decoration:line-through;opacity:.5}
 </style>
 </head>
 <body>
@@ -114,24 +122,25 @@ h1 span{display:block}
 </div>
 <div class="vue noire" id="v1">
   <div class="panneau" hidden><svg viewBox="0 0 100 90" aria-hidden="true"><path d="M50 4 96 85H4Z" fill="#fff" stroke="#e3101a" stroke-width="9" stroke-linejoin="round"/><path d="M44 30h12l-3 31h-6Z" fill="#0b0b0b"/><circle cx="50" cy="71" r="6" fill="#0b0b0b"/></svg><span></span></div>
-  <div class="fiche">Noire <b id="s3">0</b></div>
+  <div class="fiche"><span class="nom">Noire</span> <b id="s3">0</b></div>
   <div class="boost" id="j1"><div><span>SAUT · CTRL GAUCHE</span><span>ZQSD</span></div><i><u></u></i></div>
 </div>
 <div class="vue blanche" id="v2">
   <div class="panneau" hidden><svg viewBox="0 0 100 90" aria-hidden="true"><path d="M50 4 96 85H4Z" fill="#fff" stroke="#e3101a" stroke-width="9" stroke-linejoin="round"/><path d="M44 30h12l-3 31h-6Z" fill="#0b0b0b"/><circle cx="50" cy="71" r="6" fill="#0b0b0b"/></svg><span></span></div>
-  <div class="fiche">Blanche <b id="s2">0</b></div>
+  <div class="fiche"><span class="nom">Blanche</span> <b id="s2">0</b></div>
   <div class="boost" id="j0"><div><span>SAUT · CTRL DROIT</span><span>FLÈCHES</span></div><i><u></u></i></div>
 </div>
 <div id="outils"><button id="mode" type="button">Vue unique (V)</button><button id="son" type="button">Son activé</button></div>
+<div id="pseudos"></div>
 <div class="filet" id="f1"></div><div class="filet" id="f2"></div>
 <div id="ecran"><div id="affiche">
   <canvas id="fond" aria-hidden="true"></canvas>
   <h1 id="titre"><span>La dernière</span><span>quille</span></h1>
-  <div class="mention"><i>✚</i><i>●</i>Piste 01 — trois joueurs</div>
+  <div class="mention"><i>✚</i><i>●</i>Piste 01 — jusqu’à neuf joueurs</div>
   <div id="notice">
     <ul id="roles">
-      <li><b>Lanceur</b> : crée la partie, vise à la souris et clique, 2 boules par seconde au plus.</li>
-      <li><b>Noire</b> et <b>Blanche</b> : rejoignent avec le lien. Flèches ou ZQSD, saut avec Espace ou Ctrl.</li>
+      <li><b>Lanceur</b> : crée la partie, vise à la souris et clique. Plus il y a de quilles, plus il tire vite.</li>
+      <li><b>Quilles</b>, jusqu’à 8 : rejoignent avec le lien et un pseudo. Flèches ou ZQSD, saut avec Espace ou Ctrl.</li>
     </ul>
     <div id="salon"></div>
     <p id="message">La première quille qui franchit la ligne rouge gagne. Chaque quille a 3 vies, ses 3 anneaux. Le lanceur gagne s'il les épuise toutes. Toutes les 30 s, des barrières montent pendant 5 s : la boule rebondit au lieu de tomber dans la gouttière.</p>
@@ -160,11 +169,27 @@ const touches={};
 let etat='attente', t=0, boules=[], quilles=[], gouttes=[], taches=[], flaques=[], cris=[];
 let tempsJeu=0, montee=0, barrieres=false, alerte=false;
 let visee={x:0,z:Z_DEPART}, dernierTir=-9, lancees=0, gagnant=0, finDepuis=0, partage=true, horloge=0;
-const scores=[0,0,0];
+/* jusqu'à 8 quilles ; en local, seules les deux premières (blanche, noire) jouent */
+const MAXQ=8;
+const scores=new Array(MAXQ+1).fill(0);  /* 0 = lanceur, i+1 = quille i */
+let cadence=CADENCE;
 const borne=(v,a,b)=>Math.max(a,Math.min(b,v));
 const approche=(v,c,d)=>v+borne(c-v,-d,d);
-function nouvellesQuilles(){return [-0.48,0.48].map(x=>({x,z:Z_DEPART,y:0,vx:0,vz:0,vy:0,vies:VIES,etat:'vivante',
-  chrono:0,invul:0,charge:1,age:9,tombe:0,sens:x<0?-1:1,regard:[0,0,1]}));}
+const estQuille=r=>r!==null&&r!==undefined&&r>=0&&r<MAXQ;
+const pseudoPropre=(p,i)=>[...String(p||'').replace(/\s+/g,' ').trim()].slice(0,8).join('')||'Quille '+(i+1);
+function memoire(k,v){try{if(v===undefined)return localStorage.getItem('dq-'+k);localStorage.setItem('dq-'+k,v);}catch(e){}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function nouvellesQuilles(presents){
+  presents=presents||[true,true];
+  const ici=[];for(let i=0;i<MAXQ;i++)if(presents[i])ici.push(i);
+  return Array.from({length:MAXQ},(_,i)=>{
+    const k=ici.indexOf(i), n=ici.length;
+    /* en local, positions d'origine ; en ligne, réparties sur la largeur */
+    const x=k<0?0:presents.length<=2?(i?0.48:-0.48):((k+.5)/n-.5)*1.56;
+    return {x,z:Z_DEPART,y:0,vx:0,vz:0,vy:0,vies:k<0?0:VIES,etat:k<0?'absente':'vivante',
+      chrono:0,invul:0,charge:1,age:9,tombe:0,sens:x<0?-1:1,regard:[0,0,1]};
+  });
+}
 quilles=nouvellesQuilles();
 
 /* ---------- son ---------- */
@@ -204,21 +229,33 @@ function trajet(d){
 }
 
 /* ---------- logique ---------- */
+/* nom affiché d'une quille : pseudo en ligne, couleur en local */
+function nomQuille(i){return ligne&&ligne.pseudos&&ligne.pseudos[i]?ligne.pseudos[i]:(i%2?'Noire':'Blanche');}
 function majHud(){
-  scores.forEach((s,i)=>$('s'+(i+1)).textContent=s);
-  $('nb').textContent=lancees;
   const hors=q=>q.etat==='morte'||q.etat==='absente';
-  $('v2').classList.toggle('mort',hors(quilles[0]));$('v1').classList.toggle('mort',hors(quilles[1]));
+  $('s1').textContent=scores[0];$('nb').textContent=lancees;
+  if(ligne&&estQuille(ligne.role)){  /* en ligne, la quille ne voit que sa propre fiche */
+    const r=ligne.role;$('s2').textContent=scores[r+1];
+    const nom=$('v2').querySelector('.nom');if(nom.textContent!==nomQuille(r))nom.textContent=nomQuille(r);
+    $('v2').classList.toggle('mort',hors(quilles[r]));
+  }else{
+    $('s2').textContent=scores[1];$('s3').textContent=scores[2];
+    $('v2').classList.toggle('mort',hors(quilles[0]));$('v1').classList.toggle('mort',hors(quilles[1]));
+  }
 }
 function demarrer(){
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch(e){}
-  etat='jeu';t=0;boules=[];quilles=nouvellesQuilles();if(ligne)quilles.forEach((q,i)=>{if(!ligne.presents[i]){q.etat='absente';q.vies=0;}});gouttes=[];taches=[];flaques=[];dernierTir=-9;lancees=0;gagnant=0;
+  const presents=ligne?ligne.presents:[true,true];
+  /* plus il y a de quilles, plus le lanceur tire vite : 2 boules/s à deux, 4 boules/s à huit */
+  cadence=CADENCE/Math.sqrt(Math.max(1,presents.filter(Boolean).length/2));
+  etat='jeu';t=0;boules=[];quilles=nouvellesQuilles(presents);quilles.forEach((q,i)=>{camQuille[i].x=q.x;camQuille[i].z=q.z;});
+  gouttes=[];taches=[];flaques=[];dernierTir=-9;lancees=0;gagnant=0;
   for(const c of cris)c.el.forEach(e=>e.remove());cris=[];
   for(const k in touches)touches[k]=false;
   $('affiche').classList.remove('fin','salon');$('ecran').hidden=true;$('vue').focus();majHud();
 }
 function tirer(){
-  if((ligne&&!ligne.hote)||etat!=='jeu'||t-dernierTir<CADENCE-1e-9)return false;
+  if((ligne&&!ligne.hote)||etat!=='jeu'||t-dernierTir<cadence-1e-9)return false;
   dernierTir=t;lancees++;
   const l=Math.hypot(visee.x,visee.z);
   const b={x:0,z:0,y:R_BOULE,vx:V_BOULE*visee.x/l,vz:V_BOULE*visee.z/l,roulis:0,gout:false};boules.push(b);
@@ -249,10 +286,11 @@ function toucher(q,h){
 function terminer(n){etat='fini';gagnant=n;finDepuis=0;scores[n-1]++;majHud();
   if(ligne)diffuser({t:'fin',m:ligne.manche,g:n,temps:t,n:lancees,s:scores});}
 function afficherFin(){
-  $('titre').innerHTML=[['Carnage','total'],['La blanche','passe'],['La noire','passe']][gagnant-1].map(m=>'<span>'+m+'</span>').join('');
+  const iq=gagnant-2, enLigne=!!(ligne&&ligne.pseudos);
+  $('titre').innerHTML=(gagnant===1?['Carnage','total']:[enLigne?nomQuille(iq):(iq?'La noire':'La blanche'),'passe']).map(m=>'<span>'+esc(m)+'</span>').join('');
   const vies=VIES*quilles.filter(q=>q.etat!=='absente').length;
   $('message').textContent=gagnant===1?'Le lanceur gagne : les '+vies+' vies sont épuisées en '+lancees+' boules.'
-    :'La quille '+(gagnant===2?'blanche':'noire')+' a franchi la ligne rouge en '+t.toFixed(1)+' s.';
+    :(enLigne?nomQuille(iq):'La quille '+(iq?'noire':'blanche'))+' a franchi la ligne rouge en '+t.toFixed(1)+' s.';
   const rond=$('rond');rond.firstChild.textContent=gagnant===1?lancees:t.toFixed(1);rond.lastChild.textContent=gagnant===1?'boules':'secondes';
   $('affiche').classList.remove('salon');$('affiche').classList.add('fin');etat='fin';
   const b=$('jouer');b.textContent='Rejouer';b.hidden=!!ligne&&!ligne.hote;b.disabled=!!ligne&&ligne.hote&&!ligne.invites.some(Boolean);
@@ -281,12 +319,13 @@ function simuler(dt){
       q.x+=q.vx*dt;q.z+=q.vz*dt;
       if(q.y>0){q.vy-=G*dt;q.y+=q.vy*dt;if(q.y<=0){q.y=0;q.vy=0;}}
     });
-    const [a,b]=quilles;
-    if(a.etat==='vivante'&&b.etat==='vivante'&&Math.abs(a.y-b.y)<.4){
+    for(let ia=0;ia<MAXQ;ia++)for(let ib=ia+1;ib<MAXQ;ib++){
+      const a=quilles[ia],b=quilles[ib];
+      if(a.etat!=='vivante'||b.etat!=='vivante'||Math.abs(a.y-b.y)>=.4||!(locale(ia)||locale(ib)))continue;
       const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||1e-6,m=2*R_QUILLE;
       if(d<m){  /* chacun ne déplace que les quilles qu'il joue */
-        const p=(m-d)/((locale(0)?1:0)+(locale(1)?1:0)||1);
-        if(locale(0)){a.x-=dx/d*p;a.z-=dz/d*p;}if(locale(1)){b.x+=dx/d*p;b.z+=dz/d*p;}}
+        const p=(m-d)/((locale(ia)?1:0)+(locale(ib)?1:0));
+        if(locale(ia)){a.x-=dx/d*p;a.z-=dz/d*p;}if(locale(ib)){b.x+=dx/d*p;b.z+=dz/d*p;}}
     }
     quilles.forEach((q,i)=>{
       if(q.etat!=='vivante'||!locale(i))return;
@@ -359,20 +398,21 @@ function norm(v){const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2
 
 /* ---------- caméras : monde z = -distance à la ligne ---------- */
 const NEAR=0.4, FAR=90, SOLEIL=norm([-0.5,0.8,0.38]), RAD=Math.PI/180;
-const camQuille=[{x:-.48,z:Z_DEPART},{x:.48,z:Z_DEPART}];
+const camQuille=quilles.map(q=>({x:q.x,z:q.z}));
 let vues=[];
 function disposer(){
   const W=innerWidth,H=innerHeight,filet=4;
   if(ligne){  /* chacun son écran */
-    const r_=ligne.role, cote=Math.min(300,W*.3);
-    vues=[r_===0||r_===1?{id:r_?1:2,x:0,y:0,w:W,h:H,q:r_}:{id:0,x:0,y:0,w:W,h:H}];
+    const r_=ligne.role;  /* une quille voit sa vue dans le cadre #v2, en plein écran */
+    vues=[estQuille(r_)?{id:2,x:0,y:0,w:W,h:H,q:r_}:{id:0,x:0,y:0,w:W,h:H}];
   }else if(partage){
     const c=Math.round(W*.28),m=W-2*c;
     /* noire à gauche (côté ZQSD), lanceur au centre, blanche à droite (côté flèches) */
     vues=[{id:0,x:c+filet/2,y:0,w:m-filet,h:H},{id:1,x:0,y:0,w:c-filet/2,h:H,q:1},{id:2,x:W-c+filet/2,y:0,w:c-filet/2,h:H,q:0}];
   }else vues=[{id:0,x:0,y:0,w:W,h:H}];
-  const boites=partage?vues:[{id:0,x:0,y:0,w:W,h:H},{id:1,x:0,y:0,w:Math.min(300,W*.3),h:H},{id:2,x:W-Math.min(300,W*.3),y:0,w:Math.min(300,W*.3),h:H}];
-  for(const v of boites)Object.assign($('v'+v.id).style,{left:v.x+'px',top:v.y+'px',width:v.w+'px',height:v.h+'px'});
+  const boites=partage||ligne?vues:[{id:0,x:0,y:0,w:W,h:H},{id:1,x:0,y:0,w:Math.min(300,W*.3),h:H},{id:2,x:W-Math.min(300,W*.3),y:0,w:Math.min(300,W*.3),h:H}];
+  for(const id of [0,1,2]){const v=boites.find(b=>b.id===id),el=$('v'+id);el.style.display=v?'':'none';
+    if(v)Object.assign(el.style,{left:v.x+'px',top:v.y+'px',width:v.w+'px',height:v.h+'px'});}
   for(const i of [1,2]){const f=$('f'+i);f.hidden=!partage;if(partage)f.style.left=(i===1?vues[1].w:vues[2].x-filet*2)+'px';}
   $('outils').style.bottom=partage?'12px':'10px';
 }
@@ -867,7 +907,7 @@ function scenographie(dt){
     if(q.etat==='morte'){const a=q.tombe*q.tombe*Math.PI/2*q.sens;
       base=M.tout(M.tr(q.x,R_QUILLE*q.tombe,-q.z),M.rz(a),M.tr(0,H_QUILLE/2,0));}
     else base=M.tout(M.tr(q.x,q.y,-q.z),M.ech(pop/Math.sqrt(etire),pop*etire,pop/Math.sqrt(etire)),M.tr(0,H_QUILLE/2,0));
-    ajouter(L.quilles,base,i?C_NOIR:[.985,.982,.975],2,q.vies);
+    ajouter(L.quilles,base,i%2?C_NOIR:[.985,.982,.975],2,q.vies);
     ajouter(L.contours,base,C_NOIR,7,.0095);
     const yeux=[-1,1].map(c=>[c*.037,.215,.045]);
     const pm=M.pt(base,[0,.215,.05]);
@@ -875,14 +915,14 @@ function scenographie(dt){
     for(const p of yeux){
       const r=.037, c=M.pt(base,p);
       ajouter(L.yeux,M.mul(base,M.trs(...p,r,r*1.08,r*.8)),[1,1,1],5);
-      ajouter(L.cernes,M.mul(base,M.trs(...p,r*.99,r*1.07,r*.7)),i?[.52,.52,.52]:C_NOIR,0);
+      ajouter(L.cernes,M.mul(base,M.trs(...p,r*.99,r*1.07,r*.7)),i%2?[.52,.52,.52]:C_NOIR,0);
       if(q.etat==='morte')for(const a of [.785,-.785])
         ajouter(L.croix,M.tout(base,M.tr(p[0],p[1],p[2]+r*.86),M.rz(a),M.ech(r*1.5,r*.34,r*.2)),C_NOIR,4);
       else ajouter(L.yeux,M.trs(c[0]+q.regard[0]*r*.72,c[1]+q.regard[1]*r*.72,c[2]+q.regard[2]*r*.72,r*.5,r*.5,r*.5),C_NOIR,5);
     }
   });
   for(const b of boules)ajouter(L.boules,M.tout(M.tr(b.x,b.y,-b.z),M.rx(-b.roulis*.35),M.ech(R_BOULE,R_BOULE,R_BOULE)),C_ROUGE,3);
-  const charge=etat==='jeu'?Math.min(1,(t-dernierTir)/CADENCE):1, e=R_BOULE*(.25+.75*charge);
+  const charge=etat==='jeu'?Math.min(1,(t-dernierTir)/cadence):1, e=R_BOULE*(.25+.75*charge);
   if(charge>.05)ajouter(L.boules,M.tout(M.tr(0,e,.04),M.rx(.55),M.ech(e,e,e)),C_ROUGE,3);
   for(const g of gouttes){
     /* goutte étirée dans le sens de sa vitesse */
@@ -1129,7 +1169,7 @@ function dessinerAffiche(){
       x.fillStyle='#2a0002';for(const [u,v] of [[.18,-.55],[.46,-.4],[.2,-.24]]){x.beginPath();x.arc(cx+u*r,cy+v*r,r*.085,0,6.3);x.fill();}
       oeil(cx-r*.36,cy+r*.08,r*.17);oeil(cx+r*.06,cy+r*.08,r*.17);
     }else{
-      const noir=gagnant===3,hp=H*.5,bas=cy+hp*.47,prof=[[0,.045],[.04,.066],[.12,.09],[.19,.095],[.27,.076],[.34,.047],[.385,.036],[.43,.042],[.49,.054],[.535,.046],[.562,.026],[.57,0]];
+      const noir=(gagnant-2)%2===1,hp=H*.5,bas=cy+hp*.47,prof=[[0,.045],[.04,.066],[.12,.09],[.19,.095],[.27,.076],[.34,.047],[.385,.036],[.43,.042],[.49,.054],[.535,.046],[.562,.026],[.57,0]];
       const sc=hp/.57,corps=()=>{x.beginPath();const d=prof.map(([y,r])=>[cx+r*sc*1.1,bas-y*sc]),g=prof.slice().reverse().map(([y,r])=>[cx-r*sc*1.1,bas-y*sc]);chemin(x,catmull(d,6).concat(catmull(g,6)));};
       const g=x.createLinearGradient(cx-hp*.18,0,cx+hp*.18,0);
       for(const [u,col] of noir?[[0,'#000'],[.32,'#4a4a4a'],[.55,'#151515'],[1,'#000']]:[[0,'#a9a7a2'],[.32,'#ffffff'],[.6,'#e8e6e0'],[1,'#8f8d88']])g.addColorStop(u,col);
@@ -1142,13 +1182,40 @@ function dessinerAffiche(){
   x.restore();
 }
 
+/* en ligne : le pseudo flotte au-dessus de chaque quille, dans chaque vue */
+const etiquettes=[];
+function etiqueter(){
+  const voir=!!(ligne&&ligne.pseudos)&&(etat==='jeu'||etat==='fini');
+  vues.forEach((v,iv)=>{
+    const ligneE=etiquettes[iv]||(etiquettes[iv]=[]);
+    quilles.forEach((q,i)=>{
+      let el=ligneE[i];
+      const montrer=voir&&q.etat!=='absente'&&v.VP&&!(v.id===2&&i===v.q);  /* sa propre quille : le nom est déjà sur la fiche */
+      if(!montrer){if(el&&!el.hidden)el.hidden=true;return;}
+      if(!el){el=ligneE[i]=document.createElement('div');el.className='pseudo';$('pseudos').appendChild(el);}
+      const nom=nomQuille(i);if(el.textContent!==nom)el.textContent=nom;
+      el.classList.toggle('sombre',i%2===1);el.classList.toggle('moi',i===ligne.role);
+      el.classList.toggle('hors',q.etat==='morte');
+      const haut=(q.etat==='morte'?.3:q.y+H_QUILLE+.1)+(v.id===0?i%4:i%2)*.22, m=v.VP, p=[q.x,haut,-q.z];  /* en quinconce : 4 rangées vues de loin, 2 de près */
+      const k=[0,1,3].map(l=>m[l]*p[0]+m[4+l]*p[1]+m[8+l]*p[2]+m[12+l]);
+      const x=(k[0]/k[2]+1)/2*v.w,y=(1-k[1]/k[2])/2*v.h, vu=k[2]>NEAR&&x>-60&&x<v.w+60&&y>-30&&y<v.h+30;
+      el.hidden=!vu;if(!vu)return;
+      el.style.left=(v.x+x).toFixed(1)+'px';el.style.top=(v.y+y).toFixed(1)+'px';
+      el.style.opacity=q.etat==='splash'?'.55':'';
+      el.style.transform='translate(-50%,-100%) scale('+borne(7/k[2],.6,1).toFixed(2)+')';  /* plus petit au loin */
+    });
+  });
+  for(let iv=vues.length;iv<etiquettes.length;iv++)for(const el of etiquettes[iv])if(el)el.hidden=true;
+}
 /* onomatopées et jauges, par-dessus la 3D */
 function surimpression(){
   const dans=tempsJeu%BAR_PERIODE, texte=barrieres?'BARRIÈRES '+Math.ceil(BAR_DUREE-dans)+' s':'ATTENTION';
   for(const el of document.querySelectorAll('.panneau')){if(el.hidden===alerte)el.hidden=!alerte;const m=el.lastElementChild;if(m.textContent!==texte)m.textContent=texte;}
   quilles.forEach((q,i)=>{
-    const j=$('j'+i);j.querySelector('u').style.transform='scaleX('+q.charge+')';j.classList.toggle('pret',q.charge>=1);
+    const j=ligne?(i===ligne.role?$('j0'):null):(i<2?$('j'+i):null);if(!j)return;
+    j.querySelector('u').style.transform='scaleX('+q.charge+')';j.classList.toggle('pret',q.charge>=1);
   });
+  etiqueter();
   cris=cris.filter(c=>{
     if(c.age>1.3){c.el.forEach(e=>e.remove());return false;}
     vues.forEach((v,i)=>{
@@ -1167,7 +1234,7 @@ function surimpression(){
 }
 
 /* ---------- en ligne : le lanceur héberge et arbitre ; chaque quille juge ses propres chocs, sur son écran ---------- */
-const LANCEUR=2, NOMS=['blanche','noire'], PREFIXE='derniere-quille-', CADENCE_RESEAU=1/30, SILENCE=12000;
+const LANCEUR=MAXQ, PREFIXE='derniere-quille-', CADENCE_RESEAU=1/30, SILENCE=12000;
 const PEERJS='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
 const SAUTS=['ControlLeft','ControlRight','Space'];
 let ligne=null, memeEcran=false, depuisEnvoi=0;
@@ -1189,7 +1256,7 @@ function tictac(dt){
   if(!ligne||etat!=='jeu')return;
   depuisEnvoi+=dt;if(depuisEnvoi<CADENCE_RESEAU)return;depuisEnvoi=0;
   if(ligne.hote)diffuser(etatReseau());
-  else if(ligne.role===0||ligne.role===1){const q=quilles[ligne.role];versHote({t:'pos',m:ligne.manche,x:q.x,z:q.z,y:q.y,vx:q.vx,vz:q.vz,vy:q.vy,c:q.charge});}
+  else if(estQuille(ligne.role)){const q=quilles[ligne.role];versHote({t:'pos',m:ligne.manche,x:q.x,z:q.z,y:q.y,vx:q.vx,vz:q.vz,vy:q.vy,c:q.charge});}
 }
 function messageTouche(type,i,h){const q=quilles[i];return {t:type,m:ligne.manche,i,x:q.x,z:q.z,vies:q.vies,h:{x:h.x,z:h.z,vx:h.vx,vz:h.vz}};}
 function appliquerTouche(i,m){
@@ -1201,17 +1268,17 @@ function appliquerTouche(i,m){
 function lancerManche(){
   if(!ligne.invites.some(Boolean))return;
   ligne.manche++;ligne.presents=ligne.invites.map(Boolean);demarrer();
-  diffuser({t:'manche',m:ligne.manche,presents:ligne.presents,tj:tempsJeu,s:scores});
+  diffuser({t:'manche',m:ligne.manche,presents:ligne.presents,ps:ligne.pseudos,tj:tempsJeu,s:scores});
 }
 function diffuserSalon(){
-  for(const c of ligne.conns)envoi(c,{t:'salon',pris:ligne.invites.map(Boolean),toi:ligne.invites.indexOf(c),enCours:etat==='jeu'});
+  for(const c of ligne.conns)envoi(c,{t:'salon',pris:ligne.invites.map(Boolean),ps:ligne.pseudos,toi:ligne.invites.indexOf(c),enCours:etat==='jeu'});
   majSalon();
 }
 function depart(c){
   if(!ligne||!ligne.conns.delete(c))return;
   const i=ligne.invites.indexOf(c);
   if(i>=0){
-    ligne.invites[i]=null;
+    ligne.invites[i]=null;ligne.pseudos[i]='';
     if(etat==='jeu'&&quilles[i].etat!=='absente'){
       quilles[i].etat='absente';majHud();
       if(quilles.every(q=>q.etat==='absente')){etat='attente';barrieres=alerte=false;afficherSalon();}
@@ -1224,9 +1291,9 @@ function recuHote(c,m){
   if(!ligne.conns.has(c)||!m)return;
   c.vu=performance.now();
   const i=ligne.invites.indexOf(c), enManche=i>=0&&m.m===ligne.manche&&etat==='jeu'&&quilles[i].etat!=='absente';
-  if(m.t==='choix'&&(m.r===0||m.r===1)){
-    if(!ligne.invites[m.r]&&!(i>=0&&etat==='jeu')){if(i>=0)ligne.invites[i]=null;ligne.invites[m.r]=c;
-      if(etat==='jeu'){quilles[m.r].etat='absente';majHud();}}  /* elle jouera à la manche suivante */
+  if(m.t==='choix'){  /* une quille arrive avec son pseudo : première place libre */
+    const r=i>=0?i:ligne.invites.indexOf(null);
+    if(r>=0){ligne.invites[r]=c;ligne.pseudos[r]=pseudoPropre(m.p,r);}  /* en pleine manche, elle jouera à la suivante */
     diffuserSalon();
   }else if(m.t==='pos'&&enManche){
     const q=quilles[i];q.cible={x:m.x,z:m.z,y:m.y,vx:m.vx,vz:m.vz};q.vy=m.vy;q.charge=m.c;
@@ -1243,7 +1310,7 @@ async function creerSalon(){
   preparerSon();
   const lettres='abcdefghjkmnpqrstuvwxyz23456789';
   const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>lettres[v%lettres.length]).join('');
-  ligne={hote:true,role:LANCEUR,code,conns:new Set(),invites:[null,null],presents:[false,false],manche:0,pret:false};
+  ligne={hote:true,role:LANCEUR,code,conns:new Set(),invites:new Array(MAXQ).fill(null),pseudos:new Array(MAXQ).fill(''),presents:new Array(MAXQ).fill(false),manche:0,pret:false};
   passerEnLigne();afficherSalon();
   try{await chargerPeer();}catch(e){return echec('Le module réseau ne se charge pas. Vérifie ta connexion.');}
   const p=ligne.peer=new Peer(PREFIXE+code);
@@ -1259,12 +1326,12 @@ function recuInvite(m){
   ligne.vu=performance.now();
   if(m.t==='salon'){
     const role=m.toi>=0?m.toi:null, change=role!==ligne.role;
-    ligne.pris=m.pris;ligne.enCours=m.enCours;ligne.connecte=true;ligne.role=role;
+    ligne.pris=m.pris;ligne.pseudos=m.ps||ligne.pseudos;ligne.enCours=m.enCours;ligne.connecte=true;ligne.role=role;
     if(change)appliquerRole();
     if(etat==='attente'||(etat==='fin'&&change))afficherSalon();
   }else if(m.t==='manche'){
     if(ligne.role===null)return;
-    ligne.manche=m.m;ligne.presents=m.presents;m.s.forEach((s,i)=>scores[i]=s);tempsJeu=m.tj;barrieres=alerte=false;montee=0;demarrer();
+    ligne.manche=m.m;ligne.presents=m.presents;if(m.ps)ligne.pseudos=m.ps;m.s.forEach((s,i)=>scores[i]=s);tempsJeu=m.tj;barrieres=alerte=false;montee=0;demarrer();
   }else if(m.m!==ligne.manche||etat!=='jeu'){
     if(m.t==='adieu')echec('Le lanceur a quitté la partie.');
   }else if(m.t==='boule'){boules.push({...m.b});bip(95,.3,'sine',.25);}
@@ -1288,7 +1355,7 @@ function recuInvite(m){
   }else if(m.t==='adieu')echec('Le lanceur a quitté la partie.');
 }
 async function rejoindre(code){
-  ligne={hote:false,role:null,code,pris:[false,false],manche:-1,presents:[false,false]};
+  ligne={hote:false,role:null,code,pris:new Array(MAXQ).fill(false),pseudos:new Array(MAXQ).fill(''),manche:-1,presents:new Array(MAXQ).fill(false)};
   passerEnLigne();afficherSalon();
   try{await chargerPeer();}catch(e){return echec('Le module réseau ne se charge pas. Vérifie ta connexion.');}
   const p=ligne.peer=new Peer();
@@ -1314,17 +1381,28 @@ function afficherSalon(erreur){
   a.classList.remove('fin');a.classList.add('salon');
   $('titre').innerHTML='<span>La dernière</span><span>quille</span>';
   b.hidden=true;b.disabled=false;
+  const ancien=$('pseudo'), saisie=ancien?ancien.value:null, focus=ancien&&document.activeElement===ancien;
   if(erreur){h='<p><b>Oups.</b> '+erreur+'</p>';b.hidden=false;b.textContent='Retour';}
   else if(ligne.hote){
-    const n=ligne.invites.filter(Boolean).length;
-    h=ligne.pret?'<p><b>Envoie ce lien</b> aux deux quilles :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button></div>'
-      +'<ul>'+[1,0].map(i=>'<li><b>'+(i?'Noire':'Blanche')+'</b> '+(ligne.invites[i]?'est là':'pas encore arrivée')+'</li>').join('')+'</ul>'
+    const ici=ligne.invites.map((c,i)=>c?i:-1).filter(i=>i>=0), n=ici.length;
+    h=ligne.pret?'<p><b>Envoie ce lien</b> aux quilles (jusqu’à '+MAXQ+') :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button></div>'
+      +'<p><b>Quilles '+n+'/'+MAXQ+'</b> '+(n?ici.map(i=>esc(nomQuille(i))).join(', '):'personne pour l’instant')+'</p>'
       +'<p>'+(n?'Lance quand tu veux'+(n<2?', même avec une seule quille.':'.'):'Garde cet onglet ouvert et visible.')+'</p>':'<p>Création de la partie…</p>';
     b.hidden=false;b.textContent='Lancer';b.disabled=!n;
   }else if(!ligne.connecte)h='<p>Connexion à la partie…</p>';
-  else if(ligne.role===null)h='<p><b>Choisis ta quille.</b></p><div class="choix">'+[1,0].map(i=>'<button type="button" data-r="'+i+'"'+(ligne.pris[i]?' disabled':'')+'>'+(i?'Noire':'Blanche')+(ligne.pris[i]?' (prise)':'')+'</button>').join('')+'</div>';
-  else h='<p><b>Tu es la quille '+NOMS[ligne.role]+'.</b></p><p>Bouge avec les flèches ou ZQSD, saute avec Espace ou Ctrl. Franchis la ligne rouge.</p><p>'+(ligne.enCours?'Manche en cours : tu entres à la suivante.':'Le lanceur va lancer la manche.')+'</p>';
+  else if(ligne.role===null){
+    const libre=ligne.pris.some(p=>!p);
+    h=libre?'<p><b>Choisis ton pseudo</b> (8 caractères au plus).</p><div class="lien"><input id="pseudo" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Pseudo"><button type="button" id="entrer">Entrer</button></div>'
+      :'<p><b>La partie est complète</b> : '+MAXQ+' quilles. Attends qu’une place se libère.</p>';
+  }
+  else h='<p><b>Tu es '+esc(nomQuille(ligne.role))+'</b>, quille '+(ligne.role%2?'noire':'blanche')+'.</p><p>Bouge avec les flèches ou ZQSD, saute avec Espace ou Ctrl. Franchis la ligne rouge.</p><p>'+(ligne.enCours?'Manche en cours : tu entres à la suivante.':'Le lanceur va lancer la manche.')+'</p>';
   $('salon').innerHTML=h;$('ecran').hidden=false;dessinerAffiche();
+  const champ=$('pseudo');  /* le salon se redessine quand quelqu'un arrive : on garde la saisie */
+  if(champ){champ.value=saisie!==null?saisie:(memoire('pseudo')||'');if(focus||saisie===null)champ.focus();}
+}
+function entrerPseudo(){
+  const v=$('pseudo').value.trim();if(!v){$('pseudo').focus();return;}
+  preparerSon();memoire('pseudo',v);versHote({t:'choix',p:v});$('entrer').disabled=true;
 }
 /* quand quelqu'un arrive ou part */
 function majSalon(){
@@ -1332,9 +1410,10 @@ function majSalon(){
   if(etat==='fin'&&ligne.invites.some(Boolean)){$('jouer').disabled=false;return;}
   etat='attente';afficherSalon();
 }
+$('salon').addEventListener('keydown',e=>{if(e.target.id==='pseudo'&&e.key==='Enter'){e.preventDefault();entrerPseudo();}});
 $('salon').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.r!==undefined){preparerSon();versHote({t:'choix',r:+b.dataset.r});}
+  if(b.id==='entrer')entrerPseudo();
   if(b.id==='copier'){const u=$('url');u.select();
     (navigator.clipboard?navigator.clipboard.writeText(u.value):Promise.reject()).catch(()=>document.execCommand('copy'));b.textContent='Copié';}
 });
@@ -1342,7 +1421,7 @@ function passerEnLigne(){
   partage=false;document.body.classList.add('ligne');$('mode').hidden=true;$('local').hidden=true;appliquerRole();
 }
 function appliquerRole(){
-  for(let i=0;i<3;i++)document.body.classList.toggle('moi-'+i,ligne.role===i);
+  document.body.classList.toggle('moi-quille',estQuille(ligne.role));document.body.classList.toggle('moi-lanceur',ligne.role===LANCEUR);
   for(const i of [0,1])$('j'+i).firstElementChild.innerHTML='<span>SAUT · ESPACE OU CTRL</span><span>FLÈCHES</span>';
   for(const c of cris)c.el.forEach(e=>e.remove());cris.forEach(c=>c.el=[]);
   if(pret)redimensionner();else{disposer();vues.forEach(camera);}
@@ -1374,17 +1453,17 @@ addEventListener('pointermove',e=>{souris=[e.clientX,e.clientY];viser();});
 cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();cv.focus();souris=[e.clientX,e.clientY];viser();tirer();});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
-  if(e.metaKey)return;
+  if(e.metaKey||e.target.tagName==='INPUT')return;  /* laisse taper le pseudo */
   if(codesJeu.has(e.code)&&(e.code!=='Space'||etat==='jeu')){
     e.preventDefault();  /* empêche aussi Ctrl+S, Ctrl+D... pendant qu'un saut est enfoncé */
     touches[e.code]=true;
     const i=ligne?(SAUTS.includes(e.code)?ligne.role:-1):COMMANDES.findIndex(c=>c.saut===e.code);
-    if((i===0||i===1)&&!e.repeat)sauter(i);
+    if(estQuille(i)&&!e.repeat)sauter(i);
   }else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'&&(etat==='attente'||etat==='fin')){
     e.preventDefault();const b=$('jouer');if(!b.hidden&&!b.disabled)appuiPrincipal();}
   else if(e.code==='KeyV'&&!e.ctrlKey&&!e.repeat&&!ligne)basculer();
 });
-addEventListener('keyup',e=>{if(codesJeu.has(e.code)){e.preventDefault();touches[e.code]=false;}});
+addEventListener('keyup',e=>{if(codesJeu.has(e.code)&&e.target.tagName!=='INPUT'){e.preventDefault();touches[e.code]=false;}});
 addEventListener('blur',()=>{for(const k in touches)touches[k]=false;});
 addEventListener('resize',()=>{if(pret)redimensionner();if(!$('ecran').hidden)dessinerAffiche();});
 $('jouer').addEventListener('click',appuiPrincipal);
