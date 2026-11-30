@@ -82,8 +82,13 @@ h1 span{display:block}
 .fin #jouer:focus-visible{outline-color:#fff}
 #jouer[hidden]{display:none}
 #jouer:disabled{opacity:.4;cursor:default;transform:none}
-#local{position:absolute;right:16px;bottom:14px;max-width:min(240px,calc(50vw - min(48vh,66vw) - 24px));min-width:130px;background:none;border:0;color:#fff;font-size:15px;text-align:right;text-decoration:underline;text-underline-offset:4px}
-#local[hidden]{display:none}
+/* écran d'accueil : trois façons de jouer, à la place du bouton rond */
+#depart{position:absolute;right:6.5cqw;bottom:3.4cqh;display:flex;flex-direction:column;gap:1cqh;width:30cqw}
+#depart button{border:0;background:var(--blanc);color:var(--noir);box-shadow:inset 0 0 0 2px var(--noir);font-size:max(13px,2.5cqh);padding:1cqh 1.4cqw;text-align:left}
+#depart button:first-child{background:var(--rouge) var(--grain);background-size:300px;background-blend-mode:multiply;color:#fff;box-shadow:3px 5px 10px rgba(0,0,0,.3);font-size:max(15px,3.1cqh)}
+#depart button:hover{transform:translateX(-3px)}
+#depart button:focus-visible{outline:2px solid var(--noir);outline-offset:3px}
+.salon #depart,.fin #depart,.local #depart{display:none}
 /* le salon remplace le petit texte de l'affiche */
 #salon{display:none}
 .salon #roles,.salon #message{display:none}
@@ -140,15 +145,15 @@ h1 span{display:block}
   <div id="notice">
     <ul id="roles">
       <li><b>Lanceur</b> : crée la partie, vise à la souris et clique. Plus il y a de quilles, plus il tire vite.</li>
-      <li><b>Quilles</b>, jusqu’à 8 : rejoignent avec le lien et un pseudo. Flèches ou ZQSD, saut avec Espace ou Ctrl.</li>
+      <li><b>Quilles</b> : en ligne, jusqu’à 8, avec le lien et un pseudo. Sur le même écran, 1 ou 2.</li>
     </ul>
     <div id="salon"></div>
     <p id="message">La première quille qui franchit la ligne rouge gagne. Chaque quille a 3 vies, ses 3 anneaux. Le lanceur gagne s'il les épuise toutes. Toutes les 30 s, des barrières montent pendant 5 s : la boule rebondit au lieu de tomber dans la gouttière.</p>
   </div>
   <div id="rond"><b></b><span></span></div>
-  <button id="jouer" type="button">Jouer</button>
+  <button id="jouer" type="button" hidden>Jouer</button>
+  <div id="depart"><button type="button" data-mode="ligne">En ligne</button><button type="button" data-mode="2">Local à 2</button><button type="button" data-mode="3">Local à 3</button></div>
 </div>
-  <button id="local" type="button">Jouer à trois sur le même écran</button>
 </div>
 
 <script>
@@ -185,7 +190,7 @@ function nouvellesQuilles(presents){
   return Array.from({length:MAXQ},(_,i)=>{
     const k=ici.indexOf(i), n=ici.length;
     /* en local, positions d'origine ; en ligne, réparties sur la largeur */
-    const x=k<0?0:presents.length<=2?(i?0.48:-0.48):((k+.5)/n-.5)*1.56;
+    const x=k<0||n===1?0:presents.length<=2?(i?0.48:-0.48):((k+.5)/n-.5)*1.56;
     return {x,z:Z_DEPART,y:0,vx:0,vz:0,vy:0,vies:k<0?0:VIES,etat:k<0?'absente':'vivante',
       chrono:0,invul:0,charge:1,age:9,tombe:0,sens:x<0?-1:1,regard:[0,0,1]};
   });
@@ -245,7 +250,7 @@ function majHud(){
 }
 function demarrer(){
   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch(e){}
-  const presents=ligne?ligne.presents:[true,true];
+  const presents=ligne?ligne.presents:[true,localN!==2];
   /* plus il y a de quilles, plus le lanceur tire vite : 2 boules/s à deux, 4 boules/s à huit */
   cadence=CADENCE/Math.sqrt(Math.max(1,presents.filter(Boolean).length/2));
   etat='jeu';t=0;boules=[];quilles=nouvellesQuilles(presents);quilles.forEach((q,i)=>{camQuille[i].x=q.x;camQuille[i].z=q.z;});
@@ -312,7 +317,7 @@ function simuler(dt){
       if(q.etat!=='vivante')return;
       q.age+=dt;q.invul=Math.max(0,q.invul-dt);
       if(!locale(i))return;
-      const k=n=>touches[n]?1:0, jeu=ligne?COMMANDES:[COMMANDES[i]];  /* en ligne : flèches ou ZQSD, au choix */
+      const k=n=>touches[n]?1:0, jeu=ligne||localN===2?COMMANDES:[COMMANDES[i]];  /* une seule quille au clavier : flèches ou ZQSD, au choix */
       const axe=n=>Math.max(...jeu.map(c=>k(c[n])));
       const dx=(axe('d')-axe('g'))*miroir, dz=(axe('haut')-axe('bas'))*miroir;
       q.vx=approche(q.vx,dx*V_LAT,ACCEL*dt);q.vz=approche(q.vz,dz*V_AVANT,ACCEL*dt);
@@ -408,12 +413,16 @@ function disposer(){
   }else if(partage){
     const c=Math.round(W*.28),m=W-2*c;
     /* noire à gauche (côté ZQSD), lanceur au centre, blanche à droite (côté flèches) */
-    vues=[{id:0,x:c+filet/2,y:0,w:m-filet,h:H},{id:1,x:0,y:0,w:c-filet/2,h:H,q:1},{id:2,x:W-c+filet/2,y:0,w:c-filet/2,h:H,q:0}];
+    vues=localN===2  /* à deux : lanceur à gauche, blanche à droite */
+      ?[{id:0,x:0,y:0,w:W-c-filet/2,h:H},{id:2,x:W-c+filet/2,y:0,w:c-filet/2,h:H,q:0}]
+      :[{id:0,x:c+filet/2,y:0,w:m-filet,h:H},{id:1,x:0,y:0,w:c-filet/2,h:H,q:1},{id:2,x:W-c+filet/2,y:0,w:c-filet/2,h:H,q:0}];
   }else vues=[{id:0,x:0,y:0,w:W,h:H}];
-  const boites=partage||ligne?vues:[{id:0,x:0,y:0,w:W,h:H},{id:1,x:0,y:0,w:Math.min(300,W*.3),h:H},{id:2,x:W-Math.min(300,W*.3),y:0,w:Math.min(300,W*.3),h:H}];
+  const boites=partage||ligne?vues:[{id:0,x:0,y:0,w:W,h:H},{id:1,x:0,y:0,w:Math.min(300,W*.3),h:H},{id:2,x:W-Math.min(300,W*.3),y:0,w:Math.min(300,W*.3),h:H}].filter(b=>b.id!==1||localN!==2);
   for(const id of [0,1,2]){const v=boites.find(b=>b.id===id),el=$('v'+id);el.style.display=v?'':'none';
     if(v)Object.assign(el.style,{left:v.x+'px',top:v.y+'px',width:v.w+'px',height:v.h+'px'});}
-  for(const i of [1,2]){const f=$('f'+i);f.hidden=!partage;if(partage)f.style.left=(i===1?vues[1].w:vues[2].x-filet*2)+'px';}
+  const vn=vues.find(v=>v.id===1),vb=vues.find(v=>v.id===2);
+  $('f1').hidden=!(partage&&vn);if(partage&&vn)$('f1').style.left=vn.w+'px';
+  $('f2').hidden=!(partage&&vb);if(partage&&vb)$('f2').style.left=(vb.x-filet*2)+'px';
   $('outils').style.bottom=partage?'12px':'10px';
 }
 function camera(v){
@@ -1104,9 +1113,10 @@ const LETTRES={
 };
 /* le petit texte ne doit jamais passer sous le bouton, quelle que soit la police disponible */
 function ajusterNotice(){
-  const n=$('notice');n.style.fontSize='';if($('jouer').hidden)return;
+  const n=$('notice'),d=$('depart');n.style.fontSize='';
+  const bas=getComputedStyle(d).display!=='none'?d:$('jouer').hidden?null:$('jouer');if(!bas)return;
   let c=parseFloat(getComputedStyle(n).fontSize);
-  while(!$('affiche').classList.contains('fin')&&n.offsetTop+n.offsetHeight>$('jouer').offsetTop-3&&c>9){c-=.25;n.style.fontSize=c+'px';}
+  while(!$('affiche').classList.contains('fin')&&n.offsetTop+n.offsetHeight>bas.offsetTop-3&&c>9){c-=.25;n.style.fontSize=c+'px';}
 }
 function dessinerAffiche(){
   const boite_=$('affiche'),c=$('fond'),W=boite_.clientWidth,H=boite_.clientHeight;
@@ -1237,7 +1247,7 @@ function surimpression(){
 const LANCEUR=MAXQ, PREFIXE='derniere-quille-', CADENCE_RESEAU=1/30, SILENCE=12000;
 const PEERJS='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
 const SAUTS=['ControlLeft','ControlRight','Space'];
-let ligne=null, memeEcran=false, depuisEnvoi=0;
+let ligne=null, memeEcran=false, localN=3, depuisEnvoi=0;
 const locale=i=>!ligne||ligne.role===i;
 const arbitre=()=>!ligne||ligne.hote;
 const chargerPeer=()=>window.Peer?Promise.resolve():new Promise((ok,ko)=>{
@@ -1385,7 +1395,7 @@ function afficherSalon(erreur){
   if(erreur){h='<p><b>Oups.</b> '+erreur+'</p>';b.hidden=false;b.textContent='Retour';}
   else if(ligne.hote){
     const ici=ligne.invites.map((c,i)=>c?i:-1).filter(i=>i>=0), n=ici.length;
-    h=ligne.pret?'<p><b>Envoie ce lien</b> aux quilles (jusqu’à '+MAXQ+') :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button></div>'
+    h=ligne.pret?'<p><b>Envoie ce lien</b> aux quilles (jusqu’à '+MAXQ+') :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button>'+(navigator.share?'<button type="button" id="partager">Partager</button>':'')+'</div>'
       +'<p><b>Quilles '+n+'/'+MAXQ+'</b> '+(n?ici.map(i=>esc(nomQuille(i))).join(', '):'personne pour l’instant')+'</p>'
       +'<p>'+(n?'Lance quand tu veux'+(n<2?', même avec une seule quille.':'.'):'Garde cet onglet ouvert et visible.')+'</p>':'<p>Création de la partie…</p>';
     b.hidden=false;b.textContent='Lancer';b.disabled=!n;
@@ -1414,11 +1424,12 @@ $('salon').addEventListener('keydown',e=>{if(e.target.id==='pseudo'&&e.key==='En
 $('salon').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='entrer')entrerPseudo();
+  if(b.id==='partager')navigator.share({title:'La Dernière Quille',text:'Viens jouer une quille avec moi !',url:$('url').value}).catch(()=>{});
   if(b.id==='copier'){const u=$('url');u.select();
     (navigator.clipboard?navigator.clipboard.writeText(u.value):Promise.reject()).catch(()=>document.execCommand('copy'));b.textContent='Copié';}
 });
 function passerEnLigne(){
-  partage=false;document.body.classList.add('ligne');$('mode').hidden=true;$('local').hidden=true;appliquerRole();
+  partage=false;document.body.classList.add('ligne');$('mode').hidden=true;appliquerRole();
 }
 function appliquerRole(){
   document.body.classList.toggle('moi-quille',estQuille(ligne.role));document.body.classList.toggle('moi-lanceur',ligne.role===LANCEUR);
@@ -1457,7 +1468,7 @@ addEventListener('keydown',e=>{
   if(codesJeu.has(e.code)&&(e.code!=='Space'||etat==='jeu')){
     e.preventDefault();  /* empêche aussi Ctrl+S, Ctrl+D... pendant qu'un saut est enfoncé */
     touches[e.code]=true;
-    const i=ligne?(SAUTS.includes(e.code)?ligne.role:-1):COMMANDES.findIndex(c=>c.saut===e.code);
+    const i=ligne?(SAUTS.includes(e.code)?ligne.role:-1):localN===2?(SAUTS.includes(e.code)?0:-1):COMMANDES.findIndex(c=>c.saut===e.code);
     if(estQuille(i)&&!e.repeat)sauter(i);
   }else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'&&(etat==='attente'||etat==='fin')){
     e.preventDefault();const b=$('jouer');if(!b.hidden&&!b.disabled)appuiPrincipal();}
@@ -1467,7 +1478,13 @@ addEventListener('keyup',e=>{if(codesJeu.has(e.code)&&e.target.tagName!=='INPUT'
 addEventListener('blur',()=>{for(const k in touches)touches[k]=false;});
 addEventListener('resize',()=>{if(pret)redimensionner();if(!$('ecran').hidden)dessinerAffiche();});
 $('jouer').addEventListener('click',appuiPrincipal);
-$('local').addEventListener('click',()=>{memeEcran=true;$('local').hidden=true;demarrer();});
+$('depart').addEventListener('click',e=>{  /* écran d'accueil : en ligne, local à 2 ou à 3 */
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.mode==='ligne'){creerSalon();return;}
+  memeEcran=true;localN=+b.dataset.mode;$('affiche').classList.add('local');
+  $('j0').firstElementChild.innerHTML=localN===2?'<span>SAUT · ESPACE</span><span>FLÈCHES · ZQSD</span>':'<span>SAUT · CTRL DROIT</span><span>FLÈCHES</span>';
+  if(pret)redimensionner();demarrer();
+});
 $('mode').addEventListener('click',basculer);
 $('son').addEventListener('click',()=>{muet=!muet;$('son').textContent=muet?'Son coupé':'Son activé';cv.focus();});
 

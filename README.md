@@ -9,8 +9,10 @@ La première quille qui passe la ligne gagne. Chaque quille a 3 vies ; le lanceu
 
 ## Jouer
 
-- **En ligne** : le lanceur clique sur *Jouer* et envoie le lien. Chaque quille entre avec un pseudo (8 caractères au plus), affiché au-dessus d'elle. Plus il y a de quilles, plus le lanceur tire vite (2 boules/s à deux, 4 boules/s à huit). Connexion pair-à-pair via PeerJS.
-- **Sur le même écran** (2 quilles) : *Jouer à trois sur le même écran*. Blanche : flèches + Ctrl droit. Noire : ZQSD + Ctrl gauche. `V` bascule entre écran partagé et vue unique.
+À l'accueil, trois choix : **En ligne**, **Local à 2** (lanceur + une quille) ou **Local à 3** (lanceur + deux quilles).
+
+- **En ligne** : le lanceur clique sur *En ligne* puis envoie le lien (boutons Copier et Partager). Chaque quille entre avec un pseudo (8 caractères au plus), affiché au-dessus d'elle. Plus il y a de quilles, plus le lanceur tire vite (2 boules/s à deux, 4 boules/s à huit). Connexion pair-à-pair via PeerJS.
+- **Sur le même écran** : à 2, la quille joue aux flèches ou ZQSD, saut avec Espace ou Ctrl. À 3, Blanche : flèches + Ctrl droit ; Noire : ZQSD + Ctrl gauche. `V` bascule entre écran partagé et vue unique.
 
 Un seul fichier, `index.html`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
 
