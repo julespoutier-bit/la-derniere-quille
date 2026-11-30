@@ -6,11 +6,13 @@ Trois petits jeux en ligne, de 2 à 9 joueurs, dans le navigateur (WebGL2), tout
 - **Cowboy** : une boule de bowling rouge sur un cheval de papier attrape au lasso les quilles qui fuient dans un labyrinthe. Flèches pour bouger, souris pour regarder, clic pour lancer le lasso, clic droit pour le ramener. Une quille libre délivre les captives en les touchant. Le cowboy gagne s'il attrape tout le monde avant la fin (5 min par défaut).
 - **Tanks** : chacun son tank de papier, trois bandes rouges pour trois vies. Flèches pour avancer et tourner, souris pour viser, clic pour tirer une quille-roquette. Le dernier debout gagne.
 
+Échap : l'hôte met la partie en pause, pour reprendre ou revenir au menu.
+
 ## Le bowling en détail
 
 ## Règles
 
-- **La boule** est un petit bonhomme : il vise un point à la souris (piste ou gradins) et lance en cloche ; l'arc en pointillés montre où la boule tombera. Plus il y a de quilles, plus il tire vite.
+- **La boule** est un petit bonhomme : il vise un point à la souris et lance la boule roulée ; clic droit pour passer en tir en cloche (vers la piste ou les gradins), les pointillés montrent la trajectoire. Plus il y a de quilles, plus il tire vite.
 - **Les quilles** se déplacent et sautent. Franchir la ligne rouge rapporte un point, et la troupe repart du départ avec une remorque de plus, qui a ses propres 3 vies. Les remorques suivent la tête ; on saute quand on veut.
 - Chaque quille a **3 vies**. Touchée, elle est projetée en arrière et renaît là où elle retombe. Éliminé, on regarde la suite depuis les gradins.
 - Le public saute de joie à chaque quille touchée, et la boule peut l'abattre.
