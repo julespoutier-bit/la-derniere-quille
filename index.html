@@ -1485,7 +1485,7 @@ async function creerSalon(){
   p.on('open',()=>{ligne.pret=true;if(etat==='attente')afficherSalon();});
   p.on('connection',accueillir);
   p.on('disconnected',()=>{if(!p.destroyed)setTimeout(()=>{if(!p.destroyed&&p.disconnected)p.reconnect();},1500);});
-  p.on('error',e=>{if(ligne&&!ligne.pret)echec('Impossible de créer la partie ('+e.type+').');});
+  p.on('error',e=>{if(ligne&&!ligne.pret)echec('Impossible de créer la partie ('+e.type+'). '+(EXPLICATIONS[e.type]||''));});
 }
 
 /* ----- côté invité ----- */
@@ -1536,9 +1536,19 @@ async function rejoindre(code){
     c.on('data',recuInvite);c.on('close',()=>echec('L’hôte a quitté la partie.'));
   });
   p.on('error',e=>{if(e.type==='peer-unavailable')echec('Cette partie n’existe plus. Demande un nouveau lien à l’hôte.');
-    else if(!ligne.connecte)echec('Connexion impossible ('+e.type+').');});
+    else if(!ligne.connecte)echec('Connexion impossible ('+e.type+'). '+(EXPLICATIONS[e.type]||''));});
   setTimeout(()=>{if(!ligne.connecte)echec('La connexion n’aboutit pas. Essaie un autre réseau, un partage de connexion par exemple.');},20000);
 }
+/* ce que veulent dire les erreurs de PeerJS, en clair */
+const EXPLICATIONS={
+  webrtc:'Vos deux ordis n’arrivent pas à se parler directement : le réseau isole sans doute les appareils (fréquent en école ou en entreprise). Essayez un partage de connexion depuis un téléphone.',
+  network:'Le serveur de mise en relation est injoignable depuis ce réseau. Vérifie la connexion internet, ou essaie un autre réseau.',
+  'server-error':'Le serveur de mise en relation ne répond pas. Réessaie dans un moment.',
+  'socket-error':'La liaison avec le serveur de mise en relation est coupée. Réessaie, ou change de réseau.',
+  'socket-closed':'La liaison avec le serveur de mise en relation est coupée. Réessaie, ou change de réseau.',
+  'browser-incompatible':'Ce navigateur ne sait pas jouer en ligne. Essaie Chrome ou Firefox à jour.',
+  'ssl-unavailable':'Ouvre le jeu en https.'
+};
 function echec(texte){
   if(!ligne||ligne.mort)return;
   ligne.mort=true;etat='attente';barrieres=alerte=false;
