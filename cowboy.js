@@ -58,7 +58,7 @@ REGLAGES.cowboy=[
   {c:'taille',n:'Taille du labyrinthe',min:5,max:17,pas:2,d:11,u:' cases'},
   {c:'liberer',n:'Une quille libre délivre les autres',min:0,max:1,pas:1,d:1,choix:['non','oui']}
 ];
-const CB={C:2.4,HM:1.15,EM:.16,R_CHEVAL:.32,R_Q:.16,V_LASSO:15,CORDE:.62};
+const CB={C:2.4,HM:1.6,EM:.16,R_CHEVAL:.32,R_Q:.16,V_LASSO:15,CORDE:.62};
 let cb={N:11,murs:[],R:defauts('cowboy'),j:[],lasso:null,chaine:[],lie:null,lacet:0,tangage:.35,graine:1};
 /* labyrinthe : chemin creusé au hasard, puis quelques murs ôtés pour faire des boucles */
 function creuser(N,graine){
@@ -121,7 +121,8 @@ function simulerCowboy(dt){
   if(etat!=='jeu')return;
   const R=cb.R,moi=moiCB(),o=cb.j[moi];
   for(const [i,a] of cb.j.entries()){if(!a)continue;a.age+=dt;
-    if(i!==moi&&a.cible&&!(a.pris&&estCowboy(moi))){const k=1-Math.exp(-16*dt);a.x+=(a.cible.x-a.x)*k;a.z+=(a.cible.z-a.z)*k;a.y+=(a.cible.y-a.y)*k;
+    if(i!==moi&&a.cible&&!(a.pris&&estCowboy(moi))){const k=1-Math.exp(-16*dt),px=a.x,pz=a.z;a.x+=(a.cible.x-a.x)*k;a.z+=(a.cible.z-a.z)*k;a.y+=(a.cible.y-a.y)*k;
+      a.vx=(a.x-px)/dt;a.vz=(a.z-pz)/dt;a.pas+=Math.hypot(a.x-px,a.z-pz)*(a.cow?3.2:6);  /* les joueurs distants trottent aussi */
       let d=a.cible.cap-a.cap;d=Math.atan2(Math.sin(d),Math.cos(d));a.cap+=d*k;}}
   if(o&&!o.pris){  /* je bouge */
     const v=o.cow?4.2*R.vitC:2.7*R.vitQ,[dx,dz]=deplacement(cb.lacet);
@@ -242,7 +243,7 @@ JEUX.cowboy={
   recuEtat(j){if(j&&j.p)j.p.forEach((p,i)=>{if(p)appliquerPaquetCowboy(i,p);});},
   scenographie:scenoCowboy,
   etiquettes(){
-    return cb.j.map((a,i)=>a&&i!==moiCB()?{p:[a.x,a.y+(a.cow?2.0:.95),a.z],nom:nomJoueur(i),sombre:i%2===1&&!a.cow,hors:!!a.pris}:null).filter(Boolean);
+    return cb.j.map((a,i)=>a&&i!==moiCB()?{p:[a.x,a.y+(a.cow?2.4:.95),a.z],nom:nomJoueur(i),hors:!!a.pris}:null).filter(Boolean);
   },
   majHud(){majHudCowboy();},
   surimpression(){
@@ -278,20 +279,20 @@ function scenoCowboy(L,dt){
   for(const [i,a] of cb.j.entries()){
     if(!a)continue;
     if(a.cow){dessinerCheval(L,a,dt);continue;}
-    const bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2)+(a.cible?.6:0);
+    const bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2);
     const tangue=Math.sin(horloge*11+i)*.12*Math.min(1,bouge),pop=a.age<.5?1-Math.exp(-9*a.age)*Math.cos(18*a.age):1;
     const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap),M.rz(tangue),M.ech(pop,pop,pop),M.tr(0,H_QUILLE/2,0));
     const cow=cb.j.find(b=>b&&b.cow);
-    dessinerQuilleJeu(L,base,i%2?C_NOIR:[.985,.982,.975],0,!!a.pris,a.regard,cow?[cow.x,1.2,cow.z]:null,dt);
+    dessinerQuilleJeu(L,base,[.985,.982,.975],0,!!a.pris,a.regard,cow?[cow.x,1.2,cow.z]:null,dt);  /* au cowboy, toutes les quilles sont blanches */
   }
   /* cordes : du cheval au lasso, puis de captive en captive */
   const cow=cb.j.find(b=>b&&b.cow);
   if(cow){
-    const main=[cow.x,1.45,cow.z];
+    const hop=rebond(cow),main=[cow.x,1.45+hop,cow.z];
     if(cb.lasso){const l=cb.lasso;cordeOndulee(L,main,[l.x,l.y,l.z],.07);
       ajouter(L.mire,M.tout(M.tr(l.x,l.y,l.z),M.rx(Math.PI/2),M.ech(.38,.38,.25)),C_NOIR,0);}
     else{  /* le lasso tournoie au-dessus de la boule, toujours relié à la main par sa corde */
-      const a=horloge*9,boucle=M.tout(M.tr(cow.x,2.05,cow.z),M.ry(a),M.rx(Math.PI/2+.25),M.ech(.34,.34,.22));
+      const a=horloge*9,boucle=M.tout(M.tr(cow.x,2.05+hop,cow.z),M.ry(a),M.rx(Math.PI/2+.25),M.ech(.34,.34,.22));
       ajouter(L.mire,boucle,C_NOIR,0);
       cordeOndulee(L,main,M.pt(boucle,[1,0,0]),.04);
     }
@@ -299,13 +300,15 @@ function scenoCowboy(L,dt){
     for(const q of cb.chaine){const a=cb.j[q];if(!a)continue;const n=[a.x,.45,a.z];cordeOndulee(L,p,n,.05);p=n;}
   }
 }
+/* au galop, la boule rebondit sur le dos du cheval */
+const rebond=a=>Math.abs(Math.sin(a.pas))*.11*Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2);
 /* le cheval : un cube de papier, des allumettes pour pattes, un bâtonnet et un haricot pour tête ; dessus, une boule rouge */
 function dessinerCheval(L,a,dt){
   const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap));
   const P=m=>M.mul(base,m),blanc=[.965,.958,.945],ROUGE_TETE=[.82,.06,.05];
   const corps=P(M.trs(0,.86,0,.42,.36,.86));
   ajouter(L.cheval,corps,blanc,0);ajouter(L.chevalC,corps,C_NOIR,7,.012);
-  const sw=Math.sin(a.pas),bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)+(a.cible?.5:0));
+  const sw=Math.sin(a.pas),bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)/1.5);
   for(const [px,pz,ph] of [[-.15,.33,0],[.15,.33,Math.PI],[-.15,-.33,Math.PI],[.15,-.33,0]]){
     const ang=Math.sin(a.pas+ph)*.45*bouge,haut=[px,.7,pz],bas=[px,.04,pz+Math.sin(ang)*.62];bas[1]=.7-Math.cos(ang)*.66;
     ajouter(L.corde,P(segment(haut,bas,.03)),blanc,0);
@@ -319,8 +322,8 @@ function dessinerCheval(L,a,dt){
   for(const c of [-1,1]){ajouter(L.yeux,P(M.trs(c*.15,1.94,.9,.055,.055,.045)),[1,1,1],5);ajouter(L.yeux,P(M.trs(c*.175,1.94,.92,.027,.027,.027)),C_NOIR,5);}
   ajouter(L.corde,P(segment([0,1.0,-.42],[0,.7,-.62],.02)),blanc,0);  /* la queue */
   /* le cavalier : une boule de bowling rouge, avec ses trous */
-  const rb=.27,bo=P(M.tout(M.tr(0,1.04+rb,-.05),M.ry(-.4),M.ech(rb,rb,rb)));
+  const hop=rebond(a),rb=.27,bo=P(M.tout(M.tr(0,1.04+rb+hop,-.05),M.ry(-.4),M.rx(-hop*1.5),M.ech(rb,rb,rb)));
   ajouter(L.boules,bo,C_ROUGE,3);
-  for(const c of [-1,1]){const o=M.pt(base,[c*.09,1.42,.17]);ajouter(L.yeux,M.trs(o[0],o[1],o[2],.055,.06,.055),[1,1,1],5);
+  for(const c of [-1,1]){const o=M.pt(base,[c*.09,1.42+hop,.17]);ajouter(L.yeux,M.trs(o[0],o[1],o[2],.055,.06,.055),[1,1,1],5);
     const f=[Math.sin(a.cap),0,Math.cos(a.cap)];ajouter(L.yeux,M.trs(o[0]+f[0]*.04,o[1],o[2]+f[2]*.04,.028,.028,.028),C_NOIR,5);}
 }
