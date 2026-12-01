@@ -3,7 +3,7 @@
 Trois petits jeux en ligne, de 2 à 9 joueurs, dans le navigateur (WebGL2), tout en papier blanc et scotch rouge. L'hôte crée la partie, envoie le lien, puis choisit dans le salon le jeu, les rôles et les réglages (durée, vitesses, cadence de tir, vies…).
 
 - **Bowling** : une boule (un petit bonhomme) lance ; les quilles foncent vers la ligne rouge.
-- **Cowboy** : une boule de bowling rouge sur un cheval de papier attrape au lasso les quilles qui fuient dans un labyrinthe. Flèches pour bouger, souris pour regarder, clic pour lancer le lasso, clic droit pour le ramener. Une quille libre délivre les captives en les touchant. Le cowboy gagne s'il attrape tout le monde avant la fin (5 min par défaut).
+- **Cowboy** : une boule de bowling rouge sur un cheval de papier attrape au lasso les quilles qui fuient dans un labyrinthe, avec un pont, des bosses et des portails jumeaux qui téléportent. Flèches pour bouger, souris pour regarder, clic pour lancer le lasso, clic droit pour le ramener. Une quille libre délivre les captives en les touchant. Le cowboy gagne s'il attrape tout le monde avant la fin (5 min par défaut).
 - **Tanks** : chacun son tank de papier, trois bandes rouges pour trois vies. Flèches pour avancer et tourner, souris pour viser, clic pour tirer une quille-roquette. Le dernier debout gagne.
 
 Échap : l'hôte met la partie en pause, pour reprendre ou revenir au menu.

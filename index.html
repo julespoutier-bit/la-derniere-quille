@@ -1568,8 +1568,77 @@ const LETTRES={
   P:[[[.14,1.05],[.17,.55],[.16,0]],[[.06,.08],[.55,0],[.9,.18],[.78,.44],[.16,.54]]],
   L:[[[.16,-.02],[.13,.5],[.13,.93],[.4,.97],[.92,.88]]],
   A:[[[.02,1.04],[.26,.5],[.5,-.02],[.72,.5],[.96,1]],[[.2,.68],[.5,.66],[.82,.6]]],
-  T:[[[-.02,.1],[.45,.04],[.98,.02]],[[.5,.07],[.47,.5],[.44,1.04]]]
+  T:[[[-.02,.1],[.45,.04],[.98,.02]],[[.5,.07],[.47,.5],[.44,1.04]]],
+  Y:[[[.02,-.02],[.5,.52]],[[.98,-.02],[.5,.52],[.5,1.04]]],
+  I:[[[.5,-.02],[.48,1.04]]],
+  H:[[[.12,-.02],[.13,1.04]],[[.88,-.02],[.87,1.04]],[[.08,.52],[.92,.5]]],
+  O:[[[.5,0],[.15,.18],[.08,.55],[.3,.96],[.7,.98],[.93,.6],[.85,.18],[.5,0]]],
+  B:[[[.14,-.02],[.14,1.04]],[[.08,.03],[.62,.02],[.84,.24],[.6,.48],[.12,.5]],[[.14,.5],[.72,.5],[.92,.74],[.68,.98],[.08,.98]]],
+  U:[[[.12,-.02],[.1,.66],[.3,.98],[.7,.98],[.9,.66],[.88,-.02]]],
+  M:[[[.06,1.04],[.1,-.02],[.5,.6],[.9,-.02],[.94,1.04]]]
 };
+/* ---------- les silhouettes de l'affiche : quille (bowling), cheval (cowboy), tank (tanks) ---------- */
+function silhouetteAffiche(jeuA,W,H){
+  const oeilEncre=(x,ox,oy,r,dx,dy)=>{x.fillStyle='#fff';x.strokeStyle='#0b0b0b';x.lineWidth=r*.2;x.beginPath();x.ellipse(ox,oy,r,r*1.1,0,0,6.3);x.fill();x.stroke();
+    x.fillStyle='#0b0b0b';x.beginPath();x.arc(ox+r*(dx||.18),oy+r*(dy||.35),r*.5,0,6.3);x.fill();};
+  const arc=(cx,cy,rx,ry,a0,a1,n)=>Array.from({length:n+1},(_,i)=>{const a=a0+(a1-a0)*i/n;return [cx+Math.cos(a)*rx,cy+Math.sin(a)*ry];});
+  if(jeuA==='cowboy'){
+    /* le cheval de profil : cube, pattes d'allumettes, cou, tête-haricot ; la boule sur le dos ; tout d'un seul tenant */
+    const s=W*.6,ox=W*.02,oy=H*.18,P=([u,v])=>[ox+u*s,oy+v*s];
+    const pts=[[.2,.72]];
+    for(const lx of [.23,.31,.6,.68])pts.push([lx,.72],[lx-.01,1.02],[lx+.045,1.02],[lx+.035,.72]);
+    pts.push([.74,.72],[.74,.52],[.77,.5],[.9,.28]);
+    pts.push(...arc(.93,.2,.105,.075,Math.PI*.62,-Math.PI*.62,14).slice(1));  /* la tête, par-dessus */
+    pts.push([.87,.25],[.73,.47]);
+    pts.push([.62,.47],...arc(.47,.335,.135,.135,-.25,-Math.PI+.25,16),[.2,.47],[.2,.52],[.08,.63],[.1,.66],[.2,.58]);
+    return {mot:'YIHAA',pts:pts.map(P),details(x,e){
+      const R=W*.6;
+      /* têtes d'allumettes rouges */
+      x.fillStyle='#d4141b';for(const lx of [.23,.31,.6,.68]){const [a,b]=P([lx+.017,1.0]);x.beginPath();x.ellipse(a,b,R*.03,R*.035,0,0,6.3);x.fill();}
+      /* la boule rouge, ses trous et ses yeux */
+      const [bx,by]=P([.47,.335]),br=R*.12,g=x.createRadialGradient(bx-br*.35,by-br*.45,br*.05,bx,by,br*1.05);
+      g.addColorStop(0,'#ff6a6a');g.addColorStop(.25,'#e3101a');g.addColorStop(1,'#6d0006');
+      x.fillStyle=g;x.beginPath();x.arc(bx,by,br,0,6.3);x.fill();
+      x.fillStyle='#2a0002';for(const [u,v] of [[.2,-.55],[.48,-.4],[.22,-.24]]){x.beginPath();x.arc(bx+u*br,by+v*br,br*.09,0,6.3);x.fill();}
+      oeilEncre(x,bx+br*.55,by+br*.15,br*.22,.3,.1);
+      /* l'œil du cheval, et le lasso qui tournoie au-dessus */
+      const [hx,hy]=P([.97,.18]);oeilEncre(x,hx,hy,R*.025,.3,.1);
+      const [lx,ly]=P([.47,.07]);x.strokeStyle='#0b0b0b';x.lineWidth=R*.012;x.beginPath();x.ellipse(lx,ly,R*.11,R*.03,-.08,0,6.3);x.stroke();
+      x.lineWidth=R*.008;x.beginPath();x.moveTo(bx+br*.6,by-br*.6);
+      for(let i=1;i<=8;i++){const u=i/8;x.lineTo(bx+br*.6+(lx-br*.4-bx)*u*.2+(i%2?1:-1)*R*.012,by-br*.6+(ly+R*.03-(by-br*.6))*u);}x.stroke();
+    }};
+  }
+  if(jeuA==='tanks'){
+    /* le tank de profil : chenilles rondes, caisse, tourelle et tube */
+    const s=W*.62,ox=W*.0,oy=H*.2,P=([u,v])=>[ox+u*s,oy+v*s];
+    const pts=[...arc(.2,.74,.12,.12,Math.PI/2,Math.PI*1.5,10),[.15,.62],[.15,.45],[.32,.45],[.33,.31],[.61,.31],[.63,.35],[1.0,.33],[1.0,.385],[.64,.395],[.64,.45],[.86,.45],[.86,.62],
+      ...arc(.8,.74,.12,.12,-Math.PI/2,Math.PI/2,10)];
+    return {mot:'BOUM',pts:pts.map(P),details(x,e){
+      const R=W*.62;
+      /* trois bandes de scotch rouge : trois vies */
+      const motif=x.createPattern(RUBANS.rouge,'repeat');
+      for(const u of [.3,.45,.6])bande(x,P([u,.44]),P([u+.01,.63]),R*.055,motif,e);
+      /* les roues dans la chenille */
+      x.strokeStyle='#0b0b0b';x.lineWidth=R*.008;for(let i=0;i<5;i++){const [a,b]=P([.24+i*.13,.74]);x.beginPath();x.arc(a,b,R*.045,0,6.3);x.stroke();}
+      x.beginPath();x.moveTo(...P([.2,.86]));x.lineTo(...P([.8,.86]));x.stroke();
+      /* deux yeux sur la tourelle */
+      for(const u of [.42,.52]){const [a,b]=P([u,.38]);oeilEncre(x,a,b,R*.032,.35,.05);}
+    }};
+  }
+  /* la quille du bowling, avec son rouleau de papier en haut */
+  const profil=[[0,.035],[.05,.075],[.15,.1],[.24,.092],[.33,.062],[.40,.036],[.455,.04],[.505,.056],[.55,.045],[.57,.01]];
+  const cx=W*.34,bas=H*.635,hh=H*.56/.57,larg=hh*1.12;
+  return {mot:'SPLAT',pts:[...profil.map(([y,r])=>[cx+r*larg,bas-y*hh]),...profil.slice().reverse().map(([y,r])=>[cx-r*larg,bas-y*hh])],details(x,e){
+    const k=Math.min(devicePixelRatio||1,2),haut=bas-.57*hh,lr=W*.13,er=W*.045;
+    x.save();x.shadowColor='rgba(60,0,0,.45)';x.shadowBlur=10*k;x.shadowOffsetX=6*k;x.shadowOffsetY=-5*k;
+    const rg=x.createLinearGradient(0,haut-er,0,haut+er*.2);
+    rg.addColorStop(0,'#ff8a8a');rg.addColorStop(.35,'#e8262c');rg.addColorStop(.8,'#a80b10');rg.addColorStop(1,'#6e0005');
+    x.beginPath();x.ellipse(cx-lr/2+er*.25,haut-er*.4,er*.32,er*.6,0,0,6.3);x.rect(cx-lr/2+er*.25,haut-er,lr-er*.5,er*1.2);x.ellipse(cx+lr/2-er*.25,haut-er*.4,er*.32,er*.6,0,0,6.3);
+    x.fillStyle=rg;x.fill();x.restore();
+    x.strokeStyle='rgba(120,0,0,.5)';x.lineWidth=1;for(let i=0;i<5;i++){const yy=haut-er*.9+i*er*.24;x.beginPath();x.moveTo(cx-lr/2+er*.3,yy);x.lineTo(cx+lr/2-er*.3,yy+e(-1,1));x.stroke();}
+    for(const s of [-1,1])oeilEncre(x,cx+s*W*.038,bas-.475*hh,W*.034);
+  }};
+}
 /* le petit texte ne doit jamais passer sous le bouton, quelle que soit la police disponible */
 function ajusterNotice(){
   const n=$('notice'),d=$('depart');n.style.fontSize='';
@@ -1595,38 +1664,24 @@ function dessinerAffiche(){
     let g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'rgba(255,255,255,.16)');g.addColorStop(.55,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(40,0,0,.18)');
     x.fillStyle=g;x.fillRect(0,0,W,H);
     texturer(1);
-    /* une quille arrachée dans le papier rouge : le blanc apparaît dessous */
-    const profil=[[0,.035],[.05,.075],[.15,.1],[.24,.092],[.33,.062],[.40,.036],[.455,.04],[.505,.056],[.55,.045],[.57,.01]];
-    const cx=W*.34,bas=H*.635,hh=H*.56/.57,larg=hh*1.12;
-    const trou=dechirer([...profil.map(([y,r])=>[cx+r*larg,bas-y*hh]),...profil.slice().reverse().map(([y,r])=>[cx-r*larg,bas-y*hh])],W*.012,e);
+    /* une silhouette arrachée dans le papier rouge, selon le jeu : le blanc apparaît dessous */
+    const jeuA=ligne&&JEUX[ligne.jeu]?ligne.jeu:'bowling',S_=silhouetteAffiche(jeuA,W,H);
+    const trou=dechirer(S_.pts,W*.011,e);
     x.save();x.beginPath();chemin(x,trou);x.clip();
     x.fillStyle='#f4f2ec';x.fillRect(0,0,W,H);texturer(1);texturer(.6);
     /* ombre portée par l'épaisseur du papier rouge */
     x.shadowColor='rgba(60,0,0,.5)';x.shadowBlur=14*k;x.shadowOffsetX=5*k;x.shadowOffsetY=9*k;
     x.beginPath();x.rect(-W,-H,W*3,H*3);chemin(x,trou.slice().reverse());x.fillStyle='#d4141b';x.fill('evenodd');x.restore();
     /* tranche : le cœur du papier, plus clair et fibreux */
-    x.lineJoin='round';x.strokeStyle='#ef7d80';x.lineWidth=Math.max(2,W*.009);x.beginPath();chemin(x,trou);x.stroke();
+    x.lineJoin='round';x.strokeStyle='#ef7d80';x.lineWidth=Math.max(2,W*.008);x.beginPath();chemin(x,trou);x.stroke();
     x.strokeStyle='#f6b3b4';x.lineWidth=Math.max(1,W*.003);x.beginPath();chemin(x,trou);x.stroke();
     x.lineWidth=.8;x.strokeStyle='rgba(250,190,190,.9)';
-    for(const p of trou){if(e()<.6){x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(p[0]+e(-6,6),p[1]+e(-6,6));x.stroke();}}
-    /* le haut de la déchirure s'est enroulé : un petit rouleau de papier */
-    const haut=bas-.57*hh,lr=W*.13,er=W*.045;
-    x.save();x.shadowColor='rgba(60,0,0,.45)';x.shadowBlur=10*k;x.shadowOffsetX=6*k;x.shadowOffsetY=-5*k;
-    const rg=x.createLinearGradient(0,haut-er,0,haut+er*.2);
-    rg.addColorStop(0,'#ff8a8a');rg.addColorStop(.35,'#e8262c');rg.addColorStop(.8,'#a80b10');rg.addColorStop(1,'#6e0005');
-    x.beginPath();x.ellipse(cx-lr/2+er*.25,haut-er*.4,er*.32,er*.6,0,0,6.3);x.rect(cx-lr/2+er*.25,haut-er,lr-er*.5,er*1.2);x.ellipse(cx+lr/2-er*.25,haut-er*.4,er*.32,er*.6,0,0,6.3);
-    x.fillStyle=rg;x.fill();x.restore();
-    x.strokeStyle='rgba(120,0,0,.5)';x.lineWidth=1;for(let i=0;i<5;i++){const yy=haut-er*.9+i*er*.24;x.beginPath();x.moveTo(cx-lr/2+er*.3,yy);x.lineTo(cx+lr/2-er*.3,yy+e(-1,1));x.stroke();}
-    /* deux yeux */
-    for(const s of [-1,1]){
-      const ox=cx+s*W*.038,oy=bas-.475*hh,r=W*.034;
-      x.fillStyle='#fff';x.strokeStyle='#0b0b0b';x.lineWidth=r*.2;x.beginPath();x.ellipse(ox,oy,r,r*1.1,0,0,6.3);x.fill();x.stroke();
-      x.fillStyle='#0b0b0b';x.beginPath();x.arc(ox+r*.18,oy+r*.35,r*.5,0,6.3);x.fill();
-    }
-    /* SPLAT en bandes de scotch blanc, coupé par le bas de la feuille */
+    for(const p of trou){if(e()<.5){x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(p[0]+e(-6,6),p[1]+e(-6,6));x.stroke();}}
+    S_.details(x,e);
+    /* le mot du jeu en bandes de scotch blanc, coupé par le bas de la feuille */
     x.save();x.translate(-W*.012,H*.845);x.rotate(-.075);
     const lh=H*.17,lw=W*.108,motif=x.createPattern(RUBANS.blanc,'repeat');
-    [...'SPLAT'].forEach((c_,i)=>{for(const geste of LETTRES[c_]){
+    [...S_.mot].forEach((c_,i)=>{for(const geste of LETTRES[c_]){
       const pts=geste.map(([u,v])=>[W*.045+i*W*.122+u*lw,v*lh+(i%2)*H*.012]);
       const pas=pts.length>5?2:1;  /* les courbes en quelques morceaux de scotch */
       for(let j=0;j+pas<pts.length;j+=pas)bande(x,pts[j],pts[Math.min(pts.length-1,j+pas)],W*.042,motif,e);
