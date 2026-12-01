@@ -4,6 +4,7 @@ Trois petits jeux en ligne, de 2 à 9 joueurs, dans le navigateur (WebGL2), tout
 
 - **Bowling** : une boule (un petit bonhomme) lance ; les quilles foncent vers la ligne rouge.
 - **Cowboy** : une boule de bowling rouge sur un cheval de papier attrape au lasso les quilles qui fuient dans un labyrinthe, avec un pont (on peut en tomber ou en sauter), des bosses et deux tuyaux dans le mur d'enceinte : on sort d'un côté, on ressort en face avec un petit saut. Flèches pour bouger, souris pour regarder, Espace pour sauter, clic pour lancer le lasso, clic droit pour le ramener. Une quille libre délivre les captives en les touchant. Le cowboy gagne s'il attrape tout le monde avant la fin (5 min par défaut).
+- **Bagarre** : des bonshommes aux pieds énormes, ventre et tête en boules de bowling, grosses mains, dans un bar de papier. Les jambes obéissent au joueur ; tout le haut du corps est simulé (particules et contraintes XPBD), et l'alcool rend vraiment les articulations molles. On boit des quilles pour garder de l'énergie, on cogne (clic), on attrape et lance chaises et quilles (clic droit, puis clic). Le plus de K.O. gagne.
 - **Tanks** (en pause, retiré du menu pour l'instant) : chacun son tank de papier, trois bandes rouges pour trois vies. Flèches pour avancer et tourner, souris pour viser, clic pour tirer une quille-roquette. Le dernier debout gagne.
 
 Échap : l'hôte met la partie en pause, pour reprendre ou revenir au menu.
@@ -31,6 +32,6 @@ Pour essayer seul sur un écran, ajouter `?local` à l'adresse : les boutons *Lo
 
 **Sur téléphone** : joystick à gauche, boutons à droite (Saut, Lasso, Ramener, Cloche) ; on glisse le doigt sur l'écran pour regarder, et le tireur glisse pour viser puis lâche pour tirer.
 
-`index.html` (moteur, salon, bowling), `cowboy.js`, `tanks.js` et la texture `papier.jpg`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
+`index.html` (moteur, salon, bowling), `cowboy.js`, `ragdoll.js` (bagarre), `tanks.js` et la texture `papier.jpg`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
 
 Codé avec Claude (Anthropic).

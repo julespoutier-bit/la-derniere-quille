@@ -195,12 +195,28 @@ function simulerCowboy(dt){
   }
 }
 function bougerCB(o,[dx,dz],dt,R){
-  const v=o.cow?4.2*R.vitC:2.7*R.vitQ;
-  o.vx=approche(o.vx,dx*v,14*dt);o.vz=approche(o.vz,dz*v,14*dt);
+  if(o.prepa>0){o.prepa-=dt;if(o.prepa<=0){o.vy=o.cow?4.4:4;o.y+=1e-3;}}  /* l'élan : on s'écrase, puis on décolle */
+  if(o.cow){
+    /* le cheval tourne vite mais son élan le suit mal : dans un virage serré, il dérape */
+    const v=6.2*R.vitC,veut=Math.hypot(dx,dz)>.1;
+    if(veut){let d=Math.atan2(dx,dz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=borne(d,-9*dt,9*dt);}
+    const fx=Math.sin(o.cap),fz=Math.cos(o.cap);
+    let av=o.vx*fx+o.vz*fz,lat=o.vx*fz-o.vz*fx;
+    const sol=o.y<=solCB(o.x,o.z,o.y)+.05;
+    av=approche(av,veut?v*Math.max(0,dx*fx+dz*fz):0,(veut?11:7)*dt);
+    lat=approche(lat,0,(sol?3.6:1.2)*dt*Math.max(1,Math.abs(lat)*.5));
+    o.vx=fx*av+fz*lat;o.vz=fz*av-fx*lat;
+    o.derape=approche(o.derape||0,Math.min(1,Math.abs(lat)/2.6),6*dt);o.cote=Math.sign(lat)||o.cote||1;
+    if(o.derape>.55&&!o.skrr){o.skrr=true;crier(o.x,-o.z,'SKRRR !');bip(900,.25,'sawtooth',.05,.4);}
+    if(o.derape<.2)o.skrr=false;
+  }else{
+    const v=3.7*R.vitQ;
+    o.vx=approche(o.vx,dx*v,18*dt);o.vz=approche(o.vz,dz*v,18*dt);
+  }
   o.x+=o.vx*dt;o.z+=o.vz*dt;
   const sp=Math.hypot(o.vx,o.vz);
-  if(sp>.2){let d=Math.atan2(o.vx,o.vz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=d*Math.min(1,dt*10);}
-  o.pas+=sp*dt*(o.cow?3.2:6);
+  if(!o.cow&&sp>.2){let d=Math.atan2(o.vx,o.vz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=d*Math.min(1,dt*12);}
+  o.pas+=sp*dt*(o.cow?2.6:6);
   if(o.y<CB.HM-.1)sortirDesMurs(o,o.cow?CB.R_CHEVAL:CB.R_Q,cb.murs);  /* au-dessus des murs (sur le pont), on passe */
   const sol=solCB(o.x,o.z,o.y);  /* hors du pont, on tombe */
   if(o.vy>0||o.y>sol+.03){o.vy-=G*dt;o.y+=o.vy*dt;if(o.y<=sol){o.y=sol;o.vy=0;}}else{o.y=sol;o.vy=0;}
@@ -266,7 +282,7 @@ function iaCB(i,a,dt){
       }
       ia.but=but||[a.x,a.z];
     }
-    if((ia.saut-=dt)<=0){ia.saut=2+Math.random()*4;if(Math.random()<.4&&a.y<=solCB(a.x,a.z,a.y)+.01){a.vy=3.4;a.y+=1e-3;}}
+    if((ia.saut-=dt)<=0){ia.saut=2+Math.random()*4;if(Math.random()<.4&&a.y<=solCB(a.x,a.z,a.y)+.01)a.prepa=.09;}
   }
   const dx=ia.but[0]-a.x,dz=ia.but[1]-a.z,l=Math.hypot(dx,dz);
   if(l<.25){ia.re=0;return [0,0];}
@@ -359,7 +375,7 @@ JEUX.cowboy={
   souris(dx,dy){cb.lacet-=dx*.0026;cb.tangage=borne(cb.tangage+dy*.002,-.15,1.1);},
   touche(code){
     const o=cb.j[moiCB()];
-    if(o&&!o.pris&&['Space','ControlLeft','ControlRight'].includes(code)&&o.y<=solCB(o.x,o.z,o.y)+.01){o.vy=o.cow?4:3.4;o.y+=1e-3;bip(260,.2,'triangle',.15,3);}
+    if(o&&!o.pris&&!(o.prepa>0)&&['Space','ControlLeft','ControlRight'].includes(code)&&o.y<=solCB(o.x,o.z,o.y)+.01){o.prepa=.09;bip(260,.2,'triangle',.15,3);}
   },
   camera(v,asp){
     const o=cb.j[moiCB()]||{x:0,z:0,y:0,cow:false},f=devantDe(cb.lacet),loin=o.cow?4.2:3.2,haut=o.cow?1.7:1.2;
@@ -411,7 +427,8 @@ function scenoCowboy(L,dt){
     if(a.cow){dessinerCheval(L,a,dt);continue;}
     const bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2);
     const tangue=Math.sin(horloge*11+i)*.12*Math.min(1,bouge),pop=a.age<.5?1-Math.exp(-9*a.age)*Math.cos(18*a.age):1;
-    const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap),M.rz(tangue),M.ech(pop,pop,pop),M.tr(0,H_QUILLE/2,0));
+    const sy=etirement(a,dt),sx=1/Math.sqrt(sy);
+    const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap),M.rz(tangue),M.ech(pop*sx,pop*sy,pop*sx),M.tr(0,H_QUILLE/2,0));
     const cow=cb.j.find(b=>b&&b.cow);
     dessinerQuilleJeu(L,base,[.985,.982,.975],0,!!a.pris,a.regard,cow?[cow.x,1.2,cow.z]:null,dt);  /* au cowboy, toutes les quilles sont blanches */
   }
@@ -431,17 +448,43 @@ function scenoCowboy(L,dt){
     for(const q of cb.chaine){const a=cb.j[q];if(!a)continue;const n=[a.x,a.y+.45,a.z];cordeOndulee(L,p,n,.06);p=n;}
   }
 }
+/* squash & stretch : un ressort vers une cible qui dépend de la phase du saut ;
+   écrasée avant de décoller, étirée en montant, ramassée au sommet, qui se détend en descendant, écrasée à l'atterrissage */
+function etirement(a,dt){
+  if(dt<=0)return a.sy||1;
+  const vy=a.vy?a.vy:a.yAvant===undefined?0:(a.y-a.yAvant)/dt;a.yAvant=a.y;  /* vitesse simulée si on l'a, sinon déduite */
+  const sol=a.y<=solCB(a.x,a.z,a.y)+.02;
+  if(sol&&a.enlAir&&a.vyAvant<-1.5)a.sy=.62;  /* l'impact : on la tasse d'un coup */
+  a.enlAir=!sol;a.vyAvant=vy;
+  let cible=1;
+  if(a.prepa>0)cible=.66;
+  else if(!sol){
+    if(vy>1.2)cible=1+Math.min(.55,vy*.14);      /* elle file vers le haut : étirée */
+    else if(vy>-1.2)cible=.84;                   /* le sommet : ramassée */
+    else cible=1+Math.min(.12,-vy*.03);          /* elle retombe et se détend */
+  }
+  a.sy=a.sy||1;a.vsy=a.vsy||0;
+  for(let r=Math.min(dt,.1);r>1e-6;r-=1/240){const h=Math.min(r,1/240);  /* ressort un peu mou : ça rebondit (intégré finement) */
+    a.vsy+=((cible-a.sy)*420-a.vsy*13)*h;a.sy+=a.vsy*h;}
+  return a.sy=borne(a.sy,.5,1.7);
+}
 /* au galop, la boule rebondit sur le dos du cheval */
 const rebond=a=>Math.abs(Math.sin(a.pas))*.11*Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2);
 /* le cheval : un cube de papier, des allumettes pour pattes, un bâtonnet et un haricot pour tête ; dessus, une boule rouge */
 function dessinerCheval(L,a,dt){
-  const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap));
+  /* le dérapage se lit dans la vitesse : la part qui part de côté (marche aussi pour le cheval d'un autre joueur) */
+  const lat=(a.vx||0)*Math.cos(a.cap)-(a.vz||0)*Math.sin(a.cap);
+  a.dr=approche(a.dr||0,Math.min(1,Math.abs(lat)/2.4),7*dt);if(Math.abs(lat)>.3)a.cote=Math.sign(lat);
+  a.moulin=(a.moulin||0)+a.dr*dt*24;  /* en dérapage, les pattes moulinent dans le vide */
+  const dr=a.dr,pen=dr*.5*(a.cote||1);
+  const base=M.tout(M.tr(a.x,a.y+dr*.12,a.z),M.ry(a.cap+pen*.5),M.rz(-pen),M.rx(-dr*.12));
   const P=m=>M.mul(base,m),blanc=[.965,.958,.945],ROUGE_TETE=[.82,.06,.05];
   const corps=P(M.trs(0,.86,0,.42,.36,.86));
   ajouter(L.cheval,corps,blanc,0);ajouter(L.chevalC,corps,C_NOIR,7,.012);
   const sw=Math.sin(a.pas),bouge=Math.min(1,Math.hypot(a.vx||0,a.vz||0)/1.5);
   for(const [px,pz,ph] of [[-.15,.33,0],[.15,.33,Math.PI],[-.15,-.33,Math.PI],[.15,-.33,0]]){
-    const ang=Math.sin(a.pas+ph)*.45*bouge,haut=[px,.7,pz],bas=[px,.04,pz+Math.sin(ang)*.62];bas[1]=.7-Math.cos(ang)*.66;
+    /* au galop, les pattes balancent ; en dérapage, elles font des moulinets complets */
+    const ang=dr>.3?a.moulin+ph*.5+px:Math.sin(a.pas+ph)*.45*bouge,haut=[px,.7,pz],bas=[px,.04,pz+Math.sin(ang)*.62];bas[1]=.7-Math.cos(ang)*.66;
     ajouter(L.corde,P(segment(haut,bas,.03)),blanc,0);
     ajouter(L.bonhomme,P(M.trs(bas[0],bas[1],bas[2],.05,.07,.05)),ROUGE_TETE,0);  /* tête d'allumette */
   }
