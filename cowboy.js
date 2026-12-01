@@ -59,7 +59,7 @@ REGLAGES.cowboy=[
   {c:'liberer',n:'Une quille libre délivre les autres',min:0,max:1,pas:1,d:1,choix:['non','oui']}
 ];
 const CB={C:2.4,HM:1.6,EM:.16,R_CHEVAL:.32,R_Q:.16,V_LASSO:15,CORDE:1.5,CROUPE:1.1,PONT_H:2.4,PONT_L:1.7};
-let cb={N:11,murs:[],bosses:[],portails:[],pont:null,R:defauts('cowboy'),j:[],lasso:null,chaine:[],lie:null,lacet:0,tangage:.35,graine:1};
+let cb={N:11,murs:[],bosses:[],tunnels:[],pont:null,o:0,murH:null,murV:null,R:defauts('cowboy'),j:[],lasso:null,chaine:[],lie:null,lacet:0,tangage:.35,graine:1};
 /* labyrinthe : chemin creusé au hasard, puis quelques murs ôtés pour faire des boucles */
 function creuser(N,graine){
   const e=hasard(graine),vu=new Uint8Array(N*N),murH=[],murV=[];  /* murH[j][i] : mur au nord de la case (i,j) ; murV[j][i] : à l'ouest */
@@ -92,9 +92,13 @@ function construireLabyrinthe(N,graine){
   const caseLibre=()=>{for(let k=0;k<60;k++){const i=Math.floor(e()*N),j=Math.floor(e()*N);
     if(prises.has(i+','+j)||(cb.pont&&j===cb.pont.j))continue;prises.add(i+','+j);return [i,j];}return null;};
   for(let k=0;k<Math.round(N*N/9);k++){const c=caseLibre();if(c)cb.bosses.push({x:o+(c[0]+.5)*C,z:o+(c[1]+.5)*C,r:.95,h:.34});}
-  /* deux paires de portails jumeaux */
-  cb.portails=[];
-  for(let k=0;k<2;k++){const a=caseLibre(),b=caseLibre();if(a&&b)cb.portails.push([[o+(a[0]+.5)*C,o+(a[1]+.5)*C],[o+(b[0]+.5)*C,o+(b[1]+.5)*C]]);}
+  /* deux tuyaux dans le mur d'enceinte : on sort d'un côté, on ressort en face, comme si les bords se rejoignaient */
+  cb.tunnels=[];
+  const rangee=()=>{for(let k=0;k<40;k++){const v=1+Math.floor(e()*(N-2));if(!(cb.pont&&v===cb.pont.j)&&v!==Math.floor(N/2))return v;}return 1;};
+  const jt=rangee(),it=rangee();
+  murV[jt][0]=0;murV[jt][N]=0;cb.tunnels.push({axe:'x',c:o+(jt+.5)*C});
+  murH[0][it]=0;murH[N][it]=0;cb.tunnels.push({axe:'z',c:o+(it+.5)*C});
+  cb.murH=murH;cb.murV=murV;cb.o=o;
   for(let j=0;j<=N;j++)for(let i=0;i<N;i++)if(murH[j][i])murs.push({x0:o+i*C-E,x1:o+(i+1)*C+E,z0:o+j*C-E,z1:o+j*C+E});
   for(let j=0;j<N;j++)for(let i=0;i<=N;i++)if(murV[j][i])murs.push({x0:o+i*C-E,x1:o+i*C+E,z0:o+j*C-E,z1:o+(j+1)*C+E});
   cb.murs=murs;
@@ -112,7 +116,7 @@ function solCB(x,z,y){
   const p=hauteurPont(x,z);if(p!==null&&y>=p-.6)g=Math.max(g,p);
   return g;
 }
-const surLePont=o=>{const p=cb.pont;return p&&o.y>.3&&o.x>p.x0-.2&&o.x<p.x1+.2&&Math.abs(o.z-p.z)<CB.PONT_L/2+.3;};
+
 function decorCowboy(){
   if(!cb.murs.length)construireLabyrinthe(cb.N,7);
   const N=cb.N,T=N*CB.C+3,papier=[.955,.952,.945];
@@ -126,16 +130,18 @@ function decorCowboy(){
     pieces.push(M.trs((p.x0+p.x1)/2,H-ep/2,p.z,p.x1-p.x0-2*p.R,ep,Lp));  /* tablier */
     for(const [xc,s] of [[p.x0+p.R/2,1],[p.x1-p.R/2,-1]]){
       pieces.push(M.tout(M.tr(xc,H/2-ep/2/Math.cos(ang),p.z),M.rz(s*ang),M.ech(lr,ep,Lp)));  /* rampes */
-      for(const c of [-1,1])pieces.push(M.tout(M.tr(xc,H/2+.12,p.z+c*(Lp/2-.03)),M.rz(s*ang),M.ech(lr,.24,.06)));  /* garde-corps */
     }
-    for(const c of [-1,1])pieces.push(M.trs((p.x0+p.x1)/2,H+.12,p.z+c*(Lp/2-.03),p.x1-p.x0-2*p.R,.24,.06));
     for(const x of [p.x0+p.R,p.x1-p.R])for(const c of [-1,1])pieces.push(M.trs(x,(H-ep)/2,p.z+c*(Lp/2-.15),.22,H-ep,.22));  /* piles */
   }
   for(const b of cb.bosses)domes.push(M.trs(b.x,0,b.z,b.r,b.h,b.r));
-  for(const pr of cb.portails)for(const [x,z] of pr){  /* cadre de portail : deux montants et un linteau */
-    for(const c of [-1,1])pieces.push(M.trs(x+c*.7,1.05,z,.16,2.1,.16));
-    pieces.push(M.trs(x,2.15,z,1.56,.2,.2));
+  /* les tuyaux : un tube de papier à travers le mur d'enceinte, bord rouge du côté dehors */
+  const lim=N*CB.C/2,rebords=[];
+  for(const tu of cb.tunnels)for(const s of [-1,1]){
+    const cx=tu.axe==='x'?s*(lim+.35):tu.c,cz=tu.axe==='x'?tu.c:s*(lim+.35),yaw=tu.axe==='x'?Math.PI/2:0;
+    for(let k=0;k<14;k++)pieces.push(M.tout(M.tr(cx,.86,cz),M.ry(yaw),M.rz(k/14*Math.PI*2),M.tr(0,.84,0),M.ech(.4,.07,.9)));
+    rebords.push(M.tout(M.tr(cx+(tu.axe==='x'?s*.45:0),.86,cz+(tu.axe==='z'?s*.45:0)),M.ry(yaw),M.ech(.9,.9,1.1)));
   }
+  if(rebords.length){fixeLot(G_.anneau,rebords.map(m=>[m,[.86,.05,.05],0]),true);fixeLot(G_.anneau,rebords.map(m=>[m,C_NOIR,7,.008]),false);}
   if(pieces.length){fixeLot(G_.cube,pieces.map(m=>[m,papier,0]),true);fixeLot(G_.cube,pieces.map(m=>[m,C_NOIR,7,.008]),false);}
   if(domes.length){fixeLot(G_.dome,domes.map(m=>[m,papier,0]),true);fixeLot(G_.dome,domes.map(m=>[m,C_NOIR,7,.008]),false);}
 }
@@ -165,50 +171,106 @@ function demarrerCowboy(R){
 const moiCB=()=>ligne?ligne.moi:0;
 const estCowboy=i=>cb.j[i]&&cb.j[i].cow;
 function libres(){return cb.j.map((o,i)=>o&&!o.cow&&!o.pris?i:-1).filter(i=>i>=0);}
+const cowboyLocal=()=>cb.j.some((a,i)=>a&&a.cow&&locale(i));
+const cheval=()=>cb.j.find(a=>a&&a.cow);
 function simulerCowboy(dt){
   if(etat!=='jeu')return;
-  const R=cb.R,moi=moiCB(),o=cb.j[moi];
+  const R=cb.R,moi=moiCB();
   for(const [i,a] of cb.j.entries()){if(!a)continue;a.age+=dt;
-    if(i!==moi&&a.cible&&!(a.pris&&estCowboy(moi))){if(Math.hypot(a.cible.x-a.x,a.cible.z-a.z)>3){a.x=a.cible.x;a.z=a.cible.z;}const k=1-Math.exp(-16*dt),px=a.x,pz=a.z;a.x+=(a.cible.x-a.x)*k;a.z+=(a.cible.z-a.z)*k;a.y+=(a.cible.y-a.y)*k;
+    if(!locale(i)&&a.cible&&!(a.pris&&cowboyLocal())){if(Math.hypot(a.cible.x-a.x,a.cible.z-a.z)>3){a.x=a.cible.x;a.z=a.cible.z;}const k=1-Math.exp(-16*dt),px=a.x,pz=a.z;a.x+=(a.cible.x-a.x)*k;a.z+=(a.cible.z-a.z)*k;a.y+=(a.cible.y-a.y)*k;
       a.vx=(a.x-px)/dt;a.vz=(a.z-pz)/dt;a.pas+=Math.hypot(a.x-px,a.z-pz)*(a.cow?3.2:6);  /* les joueurs distants trottent aussi */
       let d=a.cible.cap-a.cap;d=Math.atan2(Math.sin(d),Math.cos(d));a.cap+=d*k;}}
-  if(o&&!o.pris){  /* je bouge */
-    const v=o.cow?4.2*R.vitC:2.7*R.vitQ,[dx,dz]=deplacement(cb.lacet);
-    o.vx=approche(o.vx,dx*v,14*dt);o.vz=approche(o.vz,dz*v,14*dt);
-    o.x+=o.vx*dt;o.z+=o.vz*dt;
-    const sp=Math.hypot(o.vx,o.vz);
-    if(sp>.2){let d=Math.atan2(o.vx,o.vz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=d*Math.min(1,dt*10);}
-    o.pas+=sp*dt*(o.cow?3.2:6);
-    const r=o.cow?CB.R_CHEVAL:CB.R_Q;
-    if(surLePont(o))o.z=borne(o.z,cb.pont.z-CB.PONT_L/2+r,cb.pont.z+CB.PONT_L/2-r);  /* garde-corps */
-    if(o.y<CB.HM-.1)sortirDesMurs(o,r,cb.murs);  /* au-dessus des murs (sur le pont), on passe */
-    const sol=solCB(o.x,o.z,o.y);
-    if(o.vy>0||o.y>sol+.03){o.vy-=G*dt;o.y+=o.vy*dt;if(o.y<=sol){o.y=sol;o.vy=0;}}else{o.y=sol;o.vy=0;}
-    teleporter(o);
+  for(const [i,a] of cb.j.entries()){
+    if(!a||!locale(i))continue;
+    if(!a.pris)bougerCB(a,i===moi?deplacement(cb.lacet):iaCB(i,a,dt),dt,R);
+    if(a.cow)simulerLasso(dt,i,a);
+    /* une quille libre qui touche une captive la délivre */
+    if(!a.cow&&!a.pris&&R.liberer)for(const [q,b] of cb.j.entries())
+      if(b&&!b.cow&&b.pris&&q!==i&&Math.hypot(b.x-a.x,b.z-a.z)<CB.R_Q*2.6)evenement({e:'libere',q});
   }
-  if(o&&o.cow)simulerLasso(dt,moi,o);
-  /* une quille libre qui touche une captive la délivre */
-  if(o&&!o.cow&&!o.pris&&R.liberer)for(const [i,a] of cb.j.entries())
-    if(a&&!a.cow&&a.pris&&i!==moi&&Math.hypot(a.x-o.x,a.z-o.z)<CB.R_Q*2.6)evenement({e:'libere',q:i});
   if(arbitre()){
     const qs=cb.j.filter(a=>a&&!a.cow);
     if(qs.length&&qs.every(a=>a.pris))terminer({lanceur:true,raison:'lasso'});
     else if(t>=R.duree)terminer({q:libres()});
   }
 }
-/* un portail renvoie à son jumeau ; le cowboy emmène ses captives */
-function teleporter(o){
-  if(t<(o.tp||0))return;
-  for(const pr of cb.portails||[])for(let k=0;k<2;k++){
-    const [x,z]=pr[k],[x2,z2]=pr[1-k];
-    if(Math.hypot(o.x-x,o.z-z)<.55){
-      const dx=x2-x,dz=z2-z,f=[Math.sin(o.cap),Math.cos(o.cap)];
-      o.x=x2+f[0]*.8;o.z=z2+f[1]*.8;o.y=0;o.tp=t+1.4;
-      if(o.cow){for(const i of cb.chaine){const a=cb.j[i];if(a){a.x+=o.x-x;a.z+=o.z-z;}}
-        if(cb.lie!==null){const a=cb.j[cb.lie];if(a){a.x=o.x;a.z=o.z;}}if(cb.lasso&&cb.lie===null)cb.lasso=null;}
-      crier(o.x,-o.z,'ZAP !');bip(1200,.25,'square',.1,.3);bip(300,.3,'sine',.12,4);return;
+function bougerCB(o,[dx,dz],dt,R){
+  const v=o.cow?4.2*R.vitC:2.7*R.vitQ;
+  o.vx=approche(o.vx,dx*v,14*dt);o.vz=approche(o.vz,dz*v,14*dt);
+  o.x+=o.vx*dt;o.z+=o.vz*dt;
+  const sp=Math.hypot(o.vx,o.vz);
+  if(sp>.2){let d=Math.atan2(o.vx,o.vz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=d*Math.min(1,dt*10);}
+  o.pas+=sp*dt*(o.cow?3.2:6);
+  if(o.y<CB.HM-.1)sortirDesMurs(o,o.cow?CB.R_CHEVAL:CB.R_Q,cb.murs);  /* au-dessus des murs (sur le pont), on passe */
+  const sol=solCB(o.x,o.z,o.y);  /* hors du pont, on tombe */
+  if(o.vy>0||o.y>sol+.03){o.vy-=G*dt;o.y+=o.vy*dt;if(o.y<=sol){o.y=sol;o.vy=0;}}else{o.y=sol;o.vy=0;}
+  traverser(o);
+}
+/* les bords sont reliés par les tuyaux : on sort d'un côté, on ressort en face, avec un petit saut */
+function traverser(o){
+  const lim=cb.N*CB.C/2;let dx=0,dz=0;
+  if(o.x<-lim-.3)dx=2*lim;else if(o.x>lim+.3)dx=-2*lim;
+  if(o.z<-lim-.3)dz=2*lim;else if(o.z>lim+.3)dz=-2*lim;
+  if(!dx&&!dz)return;
+  o.x+=dx;o.z+=dz;o.vy=3.8;o.y+=1e-3;
+  if(o.cow){for(const i of cb.chaine){const a=cb.j[i];if(a){a.x+=dx;a.z+=dz;}}
+    if(cb.lie!==null){const a=cb.j[cb.lie];if(a){a.x+=dx;a.z+=dz;}}else if(cb.lasso)cb.lasso=null;}
+  crier(o.x,-o.z,'HOP !');bip(520,.15,'square',.1,2);bip(780,.2,'square',.08,1.5);
+}
+/* ---------- les bots : ils se repèrent dans le labyrinthe case par case ---------- */
+function caseDe(x,z){const C=CB.C,N=cb.N;return [borne(Math.floor((x-cb.o)/C),0,N-1),borne(Math.floor((z-cb.o)/C),0,N-1)];}
+function voisinsCB(i,j){
+  const N=cb.N,v=[];
+  if(i<N-1&&!cb.murV[j][i+1])v.push([i+1,j]);if(i>0&&!cb.murV[j][i])v.push([i-1,j]);
+  if(j<N-1&&!cb.murH[j+1][i])v.push([i,j+1]);if(j>0&&!cb.murH[j][i])v.push([i,j-1]);
+  return v;
+}
+function distancesCB(i0,j0){
+  const N=cb.N,d=new Int16Array(N*N).fill(-1),f=[[i0,j0]];d[j0*N+i0]=0;
+  for(let k=0;k<f.length;k++){const [i,j]=f[k];for(const [a,b] of voisinsCB(i,j))if(d[b*N+a]<0){d[b*N+a]=d[j*N+i]+1;f.push([a,b]);}}
+  return d;
+}
+function pasVers(i,j,ti,tj){
+  const d=distancesCB(ti,tj),N=cb.N;let best=null,bv=d[j*N+i];
+  for(const [a,b] of voisinsCB(i,j)){const v=d[b*N+a];if(v>=0&&(bv<0||v<bv)){bv=v;best=[a,b];}}
+  return best?centreCase(...best):null;
+}
+function aDecouvert(a,b){for(let k=1;k<10;k++){const u=k/10;if(dansMur(a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u,cb.murs,.02))return false;}return true;}
+function iaCB(i,a,dt){
+  const ia=a.ia||(a.ia={but:null,re:0,saut:2+Math.random()*3,lie:0});ia.re-=dt;
+  const N=cb.N,[ci,cj]=caseDe(a.x,a.z),cow=cheval();
+  if(a.cow){  /* le cowboy-bot chasse la quille libre la plus proche par les couloirs, et lance quand elle est à découvert */
+    const d=distancesCB(ci,cj);let cible=-1,best=1e9;
+    cb.j.forEach((b,k)=>{if(!b||b.cow||b.pris)return;const [bi,bj]=caseDe(b.x,b.z),v=d[bj*N+bi];if(v>=0&&v<best){best=v;cible=k;}});
+    if(cible>=0){
+      const b=cb.j[cible],dist=Math.hypot(b.x-a.x,b.z-a.z);
+      if(!cb.lasso&&dist<cb.R.portee*.85&&aDecouvert(a,b))lancerLasso(a,Math.atan2(b.x-a.x,b.z-a.z));
+      if(ia.re<=0||!ia.but){ia.re=.3;const [bi,bj]=caseDe(b.x,b.z);ia.but=bi===ci&&bj===cj?[b.x,b.z]:pasVers(ci,cj,bi,bj)||[b.x,b.z];}
     }
+    if(cb.lie!==null){if((ia.lie+=dt)>.6){ia.lie=0;evenement({e:'enroule',q:cb.lie});}}
+    if(cb.lasso&&cb.lasso.e==='sol')cb.lasso.e='retour';
+  }else{  /* une quille-bot fuit le cowboy ; si une copine est captive et le cowboy loin, elle va la délivrer */
+    if(ia.re<=0||!ia.but){
+      ia.re=.35+Math.random()*.25;
+      const dc=cow?distancesCB(...caseDe(cow.x,cow.z)):null;let but=null;
+      if(cb.R.liberer&&dc&&dc[cj*N+ci]>=3){
+        const d=distancesCB(ci,cj);let k=-1,bv=7;
+        cb.j.forEach((b,q)=>{if(!b||!b.pris)return;const [bi,bj]=caseDe(b.x,b.z),v=d[bj*N+bi];if(v>=0&&v<bv){bv=v;k=q;}});
+        if(k>=0){const b=cb.j[k],[bi,bj]=caseDe(b.x,b.z);but=bi===ci&&bj===cj?[b.x,b.z]:pasVers(ci,cj,bi,bj);}
+      }
+      if(!but){
+        const v=voisinsCB(ci,cj);let m=dc?dc[cj*N+ci]:0,choix=[];
+        if(dc)for(const [x,y] of v){const w=dc[y*N+x];if(w>m){m=w;choix=[[x,y]];}else if(w===m)choix.push([x,y]);}
+        const c=choix.length?choix[Math.floor(Math.random()*choix.length)]:v[Math.floor(Math.random()*v.length)];
+        if(c)but=centreCase(...c);
+      }
+      ia.but=but||[a.x,a.z];
+    }
+    if((ia.saut-=dt)<=0){ia.saut=2+Math.random()*4;if(Math.random()<.4&&a.y<=solCB(a.x,a.z,a.y)+.01){a.vy=3.4;a.y+=1e-3;}}
   }
+  const dx=ia.but[0]-a.x,dz=ia.but[1]-a.z,l=Math.hypot(dx,dz);
+  if(l<.25){ia.re=0;return [0,0];}
+  return [dx/l,dz/l];
 }
 /* le lasso du cowboy : vol, accroche, retour ; la chaîne des captives suit le cheval */
 function simulerLasso(dt,moi,o){
@@ -237,12 +299,14 @@ function simulerLasso(dt,moi,o){
     if(d>.05){let c=Math.atan2(px-a.x,pz-a.z)-a.cap;c=Math.atan2(Math.sin(c),Math.cos(c));a.cap+=c*Math.min(1,dt*8);}
     px=a.x;pz=a.z;}
 }
+function lancerLasso(o,ang){
+  if(cb.lasso)return;const f=devantDe(ang);
+  cb.lasso={e:'vol',x:o.x+f[0]*.4,z:o.z+f[1]*.4,y:1.1+o.y,dx:f[0],dz:f[1],d:0};bip(420,.2,'sawtooth',.08,1.8);
+}
 function clicCowboy(b){
   const moi=moiCB(),o=cb.j[moi];if(!o||!o.cow||etat!=='jeu')return;
-  if(b===0&&!cb.lasso){  /* lancer dans la direction du regard */
-    const f=devantDe(cb.lacet);
-    cb.lasso={e:'vol',x:o.x+f[0]*.4,z:o.z+f[1]*.4,y:1.1,dx:f[0],dz:f[1],d:0};bip(420,.2,'sawtooth',.08,1.8);
-  }else if(b===2){  /* ramener le lasso ; s'il tient une quille, elle rejoint la chaîne */
+  if(b===0&&!cb.lasso)lancerLasso(o,cb.lacet);  /* lancer dans la direction du regard */
+  else if(b===2){  /* ramener le lasso ; s'il tient une quille, elle rejoint la chaîne */
     if(cb.lie!==null)evenement({e:'enroule',q:cb.lie});
     else if(cb.lasso&&cb.lasso.e!=='retour')cb.lasso.e='retour';
   }
@@ -251,11 +315,11 @@ function evCowboy(de,m,hote){
   const a=cb.j[m.q];
   if(m.e==='capture'&&a&&!a.pris){
     a.pris='lasso';
-    if(estCowboy(moiCB())){cb.lie=m.q;cb.lieL=Math.max(1.2,Math.hypot(a.x-cb.j[moiCB()].x,a.z-cb.j[moiCB()].z));if(cb.lasso)cb.lasso.e='tient';}
+    if(cowboyLocal()){const c=cheval();cb.lie=m.q;cb.lieL=Math.max(1.2,Math.hypot(a.x-c.x,a.z-c.z));if(cb.lasso)cb.lasso.e='tient';}
     crier(a.x,-a.z,'YIHAA !');bip(700,.3,'square',.12,1.6);majHudCowboy();
   }else if(m.e==='enroule'&&a&&a.pris){
     a.pris='chaine';if(!cb.chaine.includes(m.q))cb.chaine.push(m.q);
-    if(estCowboy(moiCB())){if(cb.lie===m.q)cb.lie=null;cb.lasso=null;}
+    if(cowboyLocal()){if(cb.lie===m.q)cb.lie=null;cb.lasso=null;}
     bip(300,.2,'triangle',.12,1.5);majHudCowboy();
   }else if(m.e==='libere'&&a&&a.pris){
     a.pris=null;cb.chaine=cb.chaine.filter(i=>i!==m.q);
@@ -265,8 +329,8 @@ function evCowboy(de,m,hote){
 }
 /* ---------- réseau : chacun envoie sa position ; le cowboy envoie aussi le lasso et ses captives ---------- */
 const r2=v=>Math.round(v*100)/100;
-function paquetCowboy(){
-  const moi=moiCB(),o=cb.j[moi];if(!o)return null;
+function paquetCowboy(i){
+  const o=cb.j[i===undefined?moiCB():i];if(!o)return null;
   const p={x:r2(o.x),z:r2(o.z),y:r2(o.y),c:r2(o.cap)};
   if(o.cow){
     p.l=cb.lasso?[cb.lasso.e,r2(cb.lasso.x),r2(cb.lasso.z),r2(cb.lasso.y)]:0;
@@ -275,27 +339,27 @@ function paquetCowboy(){
   return p;
 }
 function appliquerPaquetCowboy(i,p){
-  const a=cb.j[i];if(!a||!p||i===moiCB())return;
-  if(!(a.pris&&estCowboy(moiCB())))a.cible={x:p.x,z:p.z,y:p.y,cap:p.c};
+  const a=cb.j[i];if(!a||!p||locale(i))return;
+  if(!(a.pris&&cowboyLocal()))a.cible={x:p.x,z:p.z,y:p.y,cap:p.c};
   if(a.cow){
-    if(!estCowboy(moiCB()))cb.lasso=p.l?{e:p.l[0],x:p.l[1],z:p.l[2],y:p.l[3]}:null;
+    if(!cowboyLocal())cb.lasso=p.l?{e:p.l[0],x:p.l[1],z:p.l[2],y:p.l[3]}:null;
     for(const [q,x,z,c] of p.k||[]){const b=cb.j[q];if(b&&b.pris)b.cible={x,z,y:0,cap:c};
-      if(q===moiCB()&&b){b.x=x;b.z=z;b.cap=c;}}  /* captive : c'est le cowboy qui me traîne */
+      if(locale(q)&&b){b.x=x;b.z=z;b.cap=c;b.y=solCB(x,z,b.y);}}  /* captive : c'est le cowboy qui me traîne */
   }
 }
 const recus={};
 JEUX.cowboy={
   nom:'Cowboy',role:'le cowboy',
   resume:'Un cowboy à cheval attrape les quilles au lasso dans un labyrinthe de papier. Une quille libre délivre les captives en les touchant.',
-  aide:{role:'flèches pour galoper, souris pour regarder, clic pour lancer le lasso, clic droit pour le ramener.',
-    quille:'Fuis avec les flèches, regarde avec la souris, saute avec Espace. Touche une captive pour la délivrer.'},
+  aide:{role:'flèches pour galoper, souris pour regarder, Espace pour sauter, clic pour lancer le lasso, clic droit pour le ramener.',
+    quille:'Fuis avec les flèches, regarde avec la souris, saute avec Espace. Touche une captive pour la délivrer. Les tuyaux du bord t’envoient de l’autre côté.'},
   lumiere:{c:[0,0,0],o:[-24,24,-24,24,2,80]},
   sol:(x,z)=>0,
   decor:decorCowboy,lots:lotsCowboy,demarrer:demarrerCowboy,simuler:simulerCowboy,clic:clicCowboy,ev:evCowboy,
   souris(dx,dy){cb.lacet-=dx*.0026;cb.tangage=borne(cb.tangage+dy*.002,-.15,1.1);},
   touche(code){
     const o=cb.j[moiCB()];
-    if(o&&!o.cow&&!o.pris&&['Space','ControlLeft','ControlRight'].includes(code)&&o.y<=0){o.vy=3.4;o.y=1e-3;bip(260,.2,'triangle',.15,3);}
+    if(o&&!o.pris&&['Space','ControlLeft','ControlRight'].includes(code)&&o.y<=solCB(o.x,o.z,o.y)+.01){o.vy=o.cow?4:3.4;o.y+=1e-3;bip(260,.2,'triangle',.15,3);}
   },
   camera(v,asp){
     const o=cb.j[moiCB()]||{x:0,z:0,y:0,cow:false},f=devantDe(cb.lacet),loin=o.cow?4.2:3.2,haut=o.cow?1.7:1.2;
@@ -303,9 +367,9 @@ JEUX.cowboy={
     return {oeil:[o.x-f[0]*loin*c,haut+loin*s+o.y,o.z-f[1]*loin*c],cible:[o.x+f[0]*2,(o.cow?1.1:.5)+o.y,o.z+f[1]*2],
       fov:borne(2*Math.atan(Math.tan(30*RAD)/Math.max(asp,1)),50*RAD,80*RAD)};
   },
-  paquet:paquetCowboy,
+  paquet:()=>paquetCowboy(moiCB()),
   recuPos(i,p){recus[i]=p;appliquerPaquetCowboy(i,p);},
-  etatHote(){return {p:cb.j.map((a,i)=>!a?0:i===moiCB()?paquetCowboy():recus[i]||null)};},
+  etatHote(){return {p:cb.j.map((a,i)=>!a?0:locale(i)?paquetCowboy(i):recus[i]||null)};},
   recuEtat(j){if(j&&j.p)j.p.forEach((p,i)=>{if(p)appliquerPaquetCowboy(i,p);});},
   scenographie:scenoCowboy,
   etiquettes(){
@@ -341,7 +405,7 @@ function cordeOndulee(L,a,b,amp){
   }
 }
 function scenoCowboy(L,dt){
-  const moi=moiCB();dessinerPortails(L);
+  const moi=moiCB();
   for(const [i,a] of cb.j.entries()){
     if(!a)continue;
     if(a.cow){dessinerCheval(L,a,dt);continue;}
@@ -369,13 +433,6 @@ function scenoCowboy(L,dt){
 }
 /* au galop, la boule rebondit sur le dos du cheval */
 const rebond=a=>Math.abs(Math.sin(a.pas))*.11*Math.min(1,Math.hypot(a.vx||0,a.vz||0)/2);
-function dessinerPortails(L){
-  (cb.portails||[]).forEach((pr,k)=>{for(const [x,z] of pr){
-    const col=k?C_NOIR:[.86,.05,.05];
-    ajouter(L.mire,M.tout(M.tr(x,1.05,z),M.rz(horloge*(k?-2:2)),M.ech(.55,.85,.55)),col,4);
-    ajouter(L.mire,M.tout(M.tr(x,1.05,z),M.rz(-horloge*3),M.ech(.32,.5,.32)),col,4);
-  }});
-}
 /* le cheval : un cube de papier, des allumettes pour pattes, un bâtonnet et un haricot pour tête ; dessus, une boule rouge */
 function dessinerCheval(L,a,dt){
   const base=M.tout(M.tr(a.x,a.y,a.z),M.ry(a.cap));

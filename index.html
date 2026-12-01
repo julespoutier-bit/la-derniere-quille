@@ -134,6 +134,7 @@ body:not(.ligne) #mode-tir,.moi-lanceur #mode-tir{display:table!important;margin
 .joueurs button{border:0;background:#fff;color:var(--noir);box-shadow:inset 0 0 0 1.5px var(--noir);padding:2px 7px;font-size:1.05em}
 .joueurs button.boule{background:var(--noir);color:#fff;box-shadow:none}
 .joueurs i{font-style:normal;opacity:.65}
+.joueurs button.bot{border:0;background:var(--noir);color:#fff;box-shadow:none}
 /* le panneau des réglages : une feuille blanche à côté de l'affiche */
 #ecran{gap:22px}
 #reglages{position:relative;width:min(300px,30vw);max-height:92vh;overflow:auto;padding:16px 16px 14px;color:var(--noir);font-size:13px;line-height:1.3;
@@ -167,6 +168,28 @@ body[data-jeu=bowling] #hud,#hud:empty{display:none}
 #pause-hote{display:flex;gap:10px;margin-top:14px}
 #pause-hote button{border:0;padding:8px 14px;font-size:17px;color:#fff;background:var(--ruban-noir) center/260px 65px;clip-path:var(--bout)}
 #pause-hote button:first-child{background:var(--ruban) center/260px 65px}
+/* commandes tactiles : joystick à gauche, boutons à droite ; on regarde ou on vise en glissant le doigt */
+#tactile{position:fixed;inset:0;pointer-events:none;display:none}
+.tactile.en-jeu #tactile{display:block}
+.tactile #astuce-cb,.tactile #astuce-tk{display:none!important}
+.tactile #outils{display:none}
+.tactile #reseau-jeu{display:none}
+#joy{position:absolute;left:22px;bottom:22px;width:150px;height:150px;border-radius:50%;pointer-events:auto;touch-action:none;
+  background:rgba(243,242,238,.45) var(--grain);background-size:300px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.25)}
+#joy-b{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;border-radius:50%;background:var(--ruban) center/200px 50px;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+#tboutons{position:absolute;right:18px;bottom:22px;display:flex;flex-direction:column-reverse;gap:12px;pointer-events:auto}
+#tboutons button{min-width:96px;padding:16px 14px;border:0;font-size:18px;color:#fff;background:var(--ruban) center/260px 65px;clip-path:var(--bout);touch-action:none}
+#tboutons button:nth-child(2){background:var(--ruban-noir) center/260px 65px}
+#tboutons button:nth-child(3){color:var(--noir);background:var(--ruban-blanc) center/260px 65px}
+#tboutons button[hidden]{display:none}
+#tpause{position:absolute;left:50%;margin-left:-22px;bottom:26px;width:44px;height:44px;border:0;pointer-events:auto;color:#fff;background:var(--ruban-noir) center/200px 50px;font-size:16px}
+#tpause[hidden]{display:none}
+/* téléphone : l'affiche et les réglages l'un sous l'autre, on fait défiler */
+@media (max-width:760px) and (orientation:portrait){
+  #ecran{flex-direction:column;justify-content:flex-start;overflow-y:auto;padding:12px 0 24px}
+  #affiche{flex:none}
+  #reglages{width:92vw;max-height:none;overflow:visible;transform:none;flex:none}
+}
 #viseur{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid var(--rouge);border-radius:50%;pointer-events:none;display:none}
 body[data-jeu=cowboy].en-jeu #viseur,body[data-jeu=tanks].en-jeu #viseur{display:block}
 /* état du réseau */
@@ -198,6 +221,11 @@ body[data-jeu=cowboy].en-jeu #viseur,body[data-jeu=tanks].en-jeu #viseur{display
 <div id="pseudos"></div>
 <div id="hud" aria-live="polite"></div>
 <div id="viseur"></div>
+<div id="tactile">
+  <div id="joy"><div id="joy-b"></div></div>
+  <div id="tboutons"><button type="button" data-t="a"></button><button type="button" data-t="b"></button><button type="button" data-t="c"></button></div>
+  <button type="button" id="tpause" aria-label="Pause">❚❚</button>
+</div>
 <div id="pause" hidden><div class="feuille">
   <h2>Pause</h2><p id="pause-txt"></p>
   <div id="pause-hote"><button type="button" id="reprendre">Reprendre</button><button type="button" id="quitter">Retour au menu</button></div>
@@ -219,7 +247,7 @@ body[data-jeu=cowboy].en-jeu #viseur,body[data-jeu=tanks].en-jeu #viseur{display
   </div>
   <div id="rond"><b></b><span></span></div>
   <button id="jouer" type="button" hidden>Jouer</button>
-  <div id="depart"><button type="button" data-mode="ligne">Créer une partie</button></div>
+  <div id="depart"><button type="button" data-mode="ligne">Créer une partie</button><button type="button" data-mode="solo">Jouer seul, avec des bots</button></div>
 </div>
 <div id="reglages" hidden></div>
 </div>
@@ -372,9 +400,39 @@ function demarrerBowling(R){
   cadence=1/R.tir;
   quilles=nouveauxJoueurs(presents,!!ligne);
   quilles.forEach((J,i)=>{const c=centre(J);if(c){camQuille[i].x=c.x;camQuille[i].z=c.z;}});
-  dernierTir=-9;lancees=0;
+  dernierTir=-9;lancees=0;tireurIA.prochain=1+Math.random();
 }
-function majModeTir(){const m=$('mode-tir');if(m)m.textContent=enCloche?'En cloche · clic droit : roulé':'Roulé · clic droit : en cloche';}
+/* ---------- bots du bowling ---------- */
+/* une quille-bot fonce vers la ligne, esquive les boules qui arrivent sur elle, saute parfois */
+function iaQuilleBowling(i,J,dt){
+  const ia=J.ia||(J.ia={re:0,derive:0,vue:3+Math.random()*3,saute:-1});
+  const B=J.corps.find(C=>C.etat==='vivante');if(!B)return [0,0];
+  let dx=ia.derive,danger=false;
+  for(const b of boules){
+    if(b.gout||b.arret||b.vz<=0||b.z>B.z)continue;
+    const dist=B.z-b.z;if(dist>ia.vue)continue;
+    const tps=dist/b.vz,ecart=b.x+b.vx*tps-B.x;
+    if(Math.abs(ecart)<.45){
+      danger=true;dx=ecart>0?-1:1;if(Math.abs(B.x+dx*.4)>DEMI-.2)dx=-dx;
+      if(tps<.3&&b.y<.4&&ia.saute!==b&&Math.random()<.6){ia.saute=b;sauter(i);}
+    }
+  }
+  if(!danger&&(ia.re-=dt)<=0){ia.re=.8+Math.random()*2;ia.derive=(Math.random()-.5)*.9;}
+  if(!danger&&Math.abs(B.x)>DEMI-.35)dx=-Math.sign(B.x)*.6;
+  return [dx,danger?-.3:-1];
+}
+/* la boule-bot vise les quilles les plus avancées, en anticipant un peu leur course */
+const tireurIA={prochain:1};
+function iaTireur(){
+  if(t<tireurIA.prochain||t-dernierTir<cadence)return;
+  const cibles=[];quilles.forEach(J=>{if(J.etat==='jeu')for(const B of J.corps)if(B.etat==='vivante'&&!B.sur)cibles.push(B);});
+  if(!cibles.length)return;
+  cibles.sort((a,b)=>a.z-b.z);
+  const B=cibles[Math.floor(Math.random()*Math.min(3,cibles.length))],cloche=Math.random()<.2,tps=(B.z+.5)/(V_TIR*.85);
+  visee={x:B.x+(Math.random()-.5)*.35,y:0,z:Math.max(.6,B.z-V_AVANT*tps*.7),cloche};
+  lancerBoule(visee,0);tireurIA.prochain=t+cadence*(1.1+Math.random()*1.3);
+}
+function majModeTir(){const m=$('mode-tir'),tc=document.body.classList.contains('tactile');if(m)m.textContent=enCloche?(tc?'En cloche':'En cloche · clic droit : roulé'):(tc?'Roulé':'Roulé · clic droit : en cloche');}
 function tirer(){
   if(etat!=='jeu'||!jeLance())return false;
   if(ligne&&!ligne.hote){  /* la boule est jouée par un invité : l'hôte lance pour lui */
@@ -493,8 +551,10 @@ function simuler(dt){
         return;
       }
       if(J.etat==='morte'){for(const B of J.corps)B.tombe=Math.min(1,B.tombe+dt*3);return;}
-      const jeu=ligne||localN===2?COMMANDES:[COMMANDES[i]], axe=n=>Math.max(...jeu.map(c=>k_(c[n])));
-      const dx=(axe('d')-axe('g'))*miroir, dz=(axe('haut')-axe('bas'))*miroir;
+      let dx,dz;
+      if(estBot(i))[dx,dz]=iaQuilleBowling(i,J,dt);
+      else{const jeu=ligne||localN===2?COMMANDES:[COMMANDES[i]], axe=n=>Math.max(...jeu.map(c=>k_(c[n])));
+        dx=(axe('d')-axe('g'))*miroir;dz=(axe('haut')-axe('bas'))*miroir;}
       J.corps.forEach((B,kb)=>{
         B.invul=Math.max(0,B.invul-dt);
         if(B.etat==='splash'){  /* vol plané en arrière ; elle renaît là où elle retombe */
@@ -546,6 +606,7 @@ function simuler(dt){
     });
   }
   if(arbitre()){const avant_=barrieres;cycleBarrieres(dt);if(ligne&&barrieres!==avant_&&etat==='jeu')diffuser(etatReseau());}
+  if(etat==='jeu'&&estBot(idLanceur()))iaTireur();
   else{if(etat==='jeu')tempsJeu+=dt;else barrieres=alerte=false;montee=approche(montee,barrieres?1:0,5*dt);}
   for(const b of boules){  /* la boule vole en cloche, rebondit sur la piste, puis roule */
     b.age=(b.age||0)+dt;
@@ -1647,6 +1708,7 @@ function ajusterNotice(){
   while(!$('affiche').classList.contains('fin')&&n.offsetTop+n.offsetHeight>bas.offsetTop-3&&c>9){c-=.25;n.style.fontSize=c+'px';}
 }
 function dessinerAffiche(){
+  if(!RUBANS)rubans();
   const boite_=$('affiche'),c=$('fond'),W=boite_.clientWidth,H=boite_.clientHeight;
   if(!W||!H)return;
   ajusterNotice();
@@ -1764,6 +1826,7 @@ function etiqueter(){
 /* onomatopées, jauges et chrono, par-dessus la 3D */
 function surimpression(){
   document.body.classList.toggle('en-jeu',etat==='jeu');
+  if(document.body.classList.contains('tactile')&&etat==='jeu')boutonsTactiles();
   const dans=tempsJeu%BAR_PERIODE, texte=barrieres?'BARRIÈRES '+Math.ceil(BAR_DUREE-dans)+' s':'ATTENTION';
   for(const el of document.querySelectorAll('.panneau')){if(el.hidden===alerte)el.hidden=!alerte;const m=el.lastElementChild;if(m.textContent!==texte)m.textContent=texte;}
   if(jeu!=='bowling'&&JEUX[jeu].surimpression)JEUX[jeu].surimpression();
@@ -1800,7 +1863,7 @@ function majReglages(){
   el.hidden=!montrer;if(!montrer)return;
   const hote=ligne.hote,j=JEUX[ligne.jeu]?ligne.jeu:'bowling',R=Object.assign(defauts(j),hote?ligne.reglages[j]:ligne.rSalon||{});
   const off=hote?'':' disabled';
-  el.innerHTML='<h2>Le jeu</h2><div class="jeux">'+Object.keys(JEUX).map(k=>'<button type="button" data-jeu="'+k+'"'+(k===j?' class="choisi"':'')+off+'>'+JEUX[k].nom+'</button>').join('')+'</div>'
+  el.innerHTML='<h2>Le jeu</h2><div class="jeux">'+Object.keys(JEUX).filter(k=>!JEUX[k].cache).map(k=>'<button type="button" data-jeu="'+k+'"'+(k===j?' class="choisi"':'')+off+'>'+JEUX[k].nom+'</button>').join('')+'</div>'
     +'<p class="resume">'+JEUX[j].resume+'</p>'
     +'<h2>Réglages</h2><ul class="regl">'+(REGLAGES[j]||[]).map(r=>'<li><span>'+r.n+'</span>'
       +(hote?'<button type="button" data-r="'+r.c+'" data-d="-1" aria-label="moins">−</button>':'')
@@ -1837,7 +1900,10 @@ const PREFIXE='derniere-quille-', CADENCE_RESEAU=1/30, SILENCE=12000;
 const PEERJS='https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
 const SAUTS=['ControlLeft','ControlRight','Space'];
 let ligne=null, memeEcran=false, localN=3, depuisEnvoi=0;
-const locale=i=>!ligne||ligne.moi===i;
+const locale=i=>!ligne||ligne.moi===i||estBot(i);
+/* les bots sont des participants sans connexion : c'est l'hôte qui les fait jouer */
+function estBot(i){return !!ligne&&ligne.hote&&!!ligne.invites&&ligne.invites[i]==='bot';}
+const NOMS_BOTS=['Bip','Zorg','Pixel','Rouage','Tic','Gizmo','Bop','Tac'];
 const arbitre=()=>!ligne||ligne.hote;
 const chargerPeer=()=>window.Peer?Promise.resolve():new Promise((ok,ko)=>{
   const s=document.createElement('script');s.src=PEERJS;s.onload=ok;s.onerror=()=>{s.remove();ko();};document.head.appendChild(s);});
@@ -1947,7 +2013,7 @@ function accueillir(c){
   c.on('data',m=>recuHote(c,m));
   c.on('close',()=>depart(c));
 }
-async function creerSalon(){
+async function creerSalon(solo){
   if(ligne)return;
   preparerSon();
   const lettres='abcdefghjkmnpqrstuvwxyz23456789';
@@ -1957,6 +2023,9 @@ async function creerSalon(){
     pseudos:new Array(MAXJ).fill(''),presents:new Array(MAXJ).fill(false),manche:0,pret:false,
     jeu:'bowling',reglages:Object.fromEntries(Object.keys(JEUX).map(k=>[k,defauts(k)]))};
   ligne.pseudos[0]=pseudoPropre(memoire('pseudo'),0);scores.fill(0);
+  if(solo){  /* tout seul : pas de réseau, deux bots pour commencer */
+    ligne.solo=true;ligne.pret=true;ajouterBot();ajouterBot();passerEnLigne();afficherSalon();return;
+  }
   passerEnLigne();afficherSalon();
   try{await chargerPeer();}catch(e){return echec('Le module réseau ne se charge pas. Vérifie ta connexion.');}
   const p=ligne.peer=new Peer(PREFIXE+code);
@@ -2056,11 +2125,12 @@ function afficherSalon(erreur){
   else if(ligne.hote){
     const role=JEUX[ligne.jeu].role;
     const ici=participants().map((p,i)=>p?i:-1).filter(i=>i>=0), n=ici.length;
-    h=ligne.pret?'<p><b>Envoie ce lien</b> aux autres joueurs :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button>'+(navigator.share?'<button type="button" id="partager">Partager</button>':'')+'</div>'
+    h=ligne.pret?(ligne.solo?'<p><b>Partie solo</b> : ajoute des bots, choisis le jeu, lance.</p>':'<p><b>Envoie ce lien</b> aux autres joueurs :</p><div class="lien"><input id="url" readonly aria-label="Lien de la partie" value="'+location.href.split('#')[0]+'#salle='+ligne.code+'"><button type="button" id="copier">Copier</button>'+(navigator.share?'<button type="button" id="partager">Partager</button>':'')+'</div>')
       +'<p><b>Ton pseudo</b></p>'+champPseudo('OK')
       +'<p><b>Joueurs '+n+'/'+MAXJ+'</b>'+(role?' · touche un nom pour choisir <b>'+role+'</b> :':' · chacun son tank.')+'</p>'
-      +'<div class="joueurs">'+ici.map(i=>{const r_=role&&i===ligne.lanceur;return '<button type="button" data-j="'+i+'"'+(r_?' class="boule"':'')+'>'+(r_?'● ':'')+esc(nomJoueur(i))+(scores[i]?' <i>'+scores[i]+'</i>':'')+'</button>';}).join('')+'</div>'
-      +'<p>'+(n>1?'Lance quand tu veux.':'Il faut au moins une quille : envoie le lien.')+'</p><p id="reseau" class="reseau"></p>':'<p>Création de la partie…</p>';
+      +'<div class="joueurs">'+ici.map(i=>{const r_=role&&i===ligne.lanceur;return '<button type="button" data-j="'+i+'"'+(r_?' class="boule"':'')+'>'+(r_?'● ':'')+esc(nomJoueur(i))+(ligne.invites[i]==='bot'?' <i>bot</i>':'')+(scores[i]?' <i>'+scores[i]+'</i>':'')+'</button>';}).join('')
+        +'<button type="button" class="bot" data-bot="1">+ bot</button>'+(ligne.invites.includes('bot')?'<button type="button" class="bot" data-bot="-1">− bot</button>':'')+'</div>'
+      +'<p>'+(n>1?'Lance quand tu veux.':ligne.solo?'Ajoute au moins un bot.':'Il faut au moins un autre joueur : envoie le lien ou ajoute un bot.')+'</p><p id="reseau" class="reseau"></p>':'<p>Création de la partie…</p>';
     b.hidden=false;b.textContent='Lancer';b.disabled=n<2;
   }else if(!ligne.connecte)h='<p>Connexion à la partie…</p>';
   else if(ligne.moi===null){
@@ -2074,6 +2144,15 @@ function afficherSalon(erreur){
   $('salon').innerHTML=h;majReseau();majReglages();$('ecran').hidden=false;dessinerAffiche();
   const champ=$('pseudo');  /* le salon se redessine quand quelqu'un arrive : on garde la saisie */
   if(champ){champ.value=saisie!==null?saisie:ligne.hote?ligne.pseudos[0]:(memoire('pseudo')||'');if(!ligne.hote&&(focus||saisie===null))champ.focus();else if(focus)champ.focus();}
+}
+function ajouterBot(){
+  const r=ligne.invites.indexOf(null);if(r<1)return;
+  const pris=new Set(ligne.pseudos);ligne.invites[r]='bot';
+  ligne.pseudos[r]=NOMS_BOTS.find(n=>!pris.has(n))||'Bot '+r;
+}
+function retirerBot(){
+  const r=ligne.invites.lastIndexOf('bot');if(r<1)return;
+  ligne.invites[r]=null;ligne.pseudos[r]='';scores[r]=0;if(ligne.lanceur===r)ligne.lanceur=0;
 }
 function entrerPseudo(){
   const v=$('pseudo').value.trim();if(!v){$('pseudo').focus();return;}
@@ -2090,6 +2169,7 @@ $('salon').addEventListener('keydown',e=>{if(e.target.id==='pseudo'&&e.key==='En
 $('salon').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='entrer')entrerPseudo();
+  if(b.dataset.bot&&ligne&&ligne.hote&&etat==='attente'){if(+b.dataset.bot>0)ajouterBot();else retirerBot();diffuserSalon();return;}
   if(b.dataset.j!==undefined&&ligne&&ligne.hote&&JEUX[ligne.jeu].role){ligne.lanceur=+b.dataset.j;diffuserSalon();}
   if(b.id==='partager')navigator.share({title:'La Dernière Quille',text:'Viens jouer une quille avec moi !',url:$('url').value}).catch(()=>{});
   if(b.id==='copier'){const u=$('url');u.select();
@@ -2140,7 +2220,7 @@ function majReseau(){
   /* en jeu : une ligne discrète, en rouge si quelque chose cloche */
   const j=$('reseau-jeu');if(!j)return;
   let ligneJ='',alarme=false;
-  if(ligne&&!ligne.mort&&etat==='jeu'){
+  if(ligne&&!ligne.mort&&!ligne.solo&&etat==='jeu'){
     if(!ligne.hote&&performance.now()-(ligne.dernierEtat||0)>1000){ligneJ='L’hôte ne répond plus : son onglet est peut-être en arrière-plan.';alarme=true;}
     else if(d){
       const autres=d.map((x,i)=>i>0&&x?nomCourt(i)+' '+(x[0]!=null?x[0]+' ms':'')+(x[1]==='relais'?' relais':''):'').filter(Boolean);
@@ -2170,13 +2250,62 @@ function basculer(){
   for(const c of cris)c.el.forEach(e=>e.remove());cris.forEach(c=>c.el=[]);
   if(pret)redimensionner();$('vue').focus();
 }
+/* ---------- tactile ---------- */
+let regard=null,tirTactile=null,joyId=null;
+if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('tactile');
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.classList.add('tactile');},true);
+function actionTactile(a){
+  if(etat!=='jeu')return;
+  const moi=ligne?ligne.moi:0;
+  if(a==='saut'){if(jeu==='bowling')sauter(moi);else if(JEUX[jeu].touche)JEUX[jeu].touche('Space');}
+  else if(a==='lasso')JEUX[jeu].clic(0);
+  else if(a==='ramener')JEUX[jeu].clic(2);
+  else if(a==='cloche'){enCloche=!enCloche;viser();majModeTir();}
+}
+function boutonsTactiles(){  /* les boutons changent selon le jeu et le rôle */
+  let b=[];
+  if(jeu==='bowling')b=jeLance()?[['cloche',enCloche?'Roulé':'Cloche']]:[['saut','Saut']];
+  else if(jeu==='cowboy'){const o=cb.j[ligne?ligne.moi:0];b=o&&o.cow?[['lasso','Lasso'],['ramener','Ramener'],['saut','Saut']]:[['saut','Saut']];}
+  const cle=b.map(x=>x.join(':')).join('|');
+  const tb=$('tboutons');if(tb._cle===cle)return;tb._cle=cle;
+  [...tb.children].forEach((el,k)=>{el.hidden=!b[k];if(b[k]){el.dataset.a=b[k][0];el.textContent=b[k][1];}});
+  $('joy').hidden=jeu==='bowling'&&jeLance();$('tpause').hidden=!!ligne&&!ligne.hote;
+}
+$('tboutons').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();actionTactile(b.dataset.a);boutonsTactiles();});
+$('tpause').addEventListener('pointerdown',e=>{e.preventDefault();if(etat==='jeu'&&(!ligne||ligne.hote))pauseHote(!enPause);});
+/* le joystick : il appuie sur les flèches, en huit directions */
+function joystick(e){
+  const r=$('joy').getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let dx=(e.clientX-cx)/(r.width/2),dy=(e.clientY-cy)/(r.height/2);const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}
+  $('joy-b').style.transform='translate('+dx*44+'px,'+dy*44+'px)';
+  touches.ArrowRight=dx>.35;touches.ArrowLeft=dx<-.35;touches.ArrowDown=dy>.35;touches.ArrowUp=dy<-.35;
+}
+function lacherJoystick(){joyId=null;$('joy-b').style.transform='';touches.ArrowRight=touches.ArrowLeft=touches.ArrowUp=touches.ArrowDown=false;}
+$('joy').addEventListener('pointerdown',e=>{e.preventDefault();joyId=e.pointerId;try{$('joy').setPointerCapture(e.pointerId);}catch(_){}joystick(e);});
+$('joy').addEventListener('pointermove',e=>{if(e.pointerId===joyId)joystick(e);});
+$('joy').addEventListener('pointerup',lacherJoystick);$('joy').addEventListener('pointercancel',lacherJoystick);
+addEventListener('pointerup',e=>{
+  if(regard&&e.pointerId===regard.id)regard=null;
+  if(tirTactile===e.pointerId){tirTactile=null;souris=[e.clientX,e.clientY];viser();tirer();}  /* le tireur lâche : la boule part */
+});
+addEventListener('pointercancel',e=>{if(regard&&e.pointerId===regard.id)regard=null;if(tirTactile===e.pointerId)tirTactile=null;});
 addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'&&regard&&e.pointerId===regard.id&&etat==='jeu'&&JEUX[jeu].souris){
+    JEUX[jeu].souris((e.clientX-regard.x)*1.7,(e.clientY-regard.y)*1.7);regard.x=e.clientX;regard.y=e.clientY;return;
+  }
+  if(e.pointerType==='touch'&&e.pointerId!==tirTactile)return;
   souris=[e.clientX,e.clientY];
   if(jeu!=='bowling'){if(etat==='jeu'&&document.pointerLockElement===cv&&JEUX[jeu].souris)JEUX[jeu].souris(e.movementX,e.movementY);return;}
   viser();
 });
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault();cv.focus();
+  if(e.pointerType==='touch'){  /* au doigt : on glisse pour regarder, ou pour viser puis lâcher pour tirer */
+    if(etat!=='jeu')return;
+    if(jeu==='bowling'){if(jeLance()){tirTactile=e.pointerId;souris=[e.clientX,e.clientY];viser();}}
+    else regard={id:e.pointerId,x:e.clientX,y:e.clientY};
+    return;
+  }
   if(jeu!=='bowling'){  /* cowboy et tanks : la souris regarde ; premier clic pour la capturer */
     if(etat!=='jeu')return;
     if(document.pointerLockElement!==cv){if(cv.requestPointerLock)cv.requestPointerLock();return;}
@@ -2206,6 +2335,7 @@ $('jouer').addEventListener('click',appuiPrincipal);
 $('depart').addEventListener('click',e=>{  /* écran d'accueil : en ligne, local à 2 ou à 3 */
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.mode==='ligne'){creerSalon();return;}
+  if(b.dataset.mode==='solo'){creerSalon(true);return;}
   memeEcran=true;localN=+b.dataset.mode;partage=true;$('mode').hidden=false;$('affiche').classList.add('local');
   $('j0').firstElementChild.innerHTML=localN===2?'<span>SAUT · ESPACE</span><span>FLÈCHES · ZQSD</span>':'<span>SAUT · CTRL DROIT</span><span>FLÈCHES</span>';
   if(pret)redimensionner();demarrer();

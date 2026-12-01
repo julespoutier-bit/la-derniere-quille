@@ -129,7 +129,7 @@ function appliquerPaquetTanks(i,p){
   if(p.v<a.vies){a.vies=p.v;if(a.vies<=0&&!a.mort){a.mort=true;a.tombe=0;}majHudTanks();}
 }
 JEUX.tanks={
-  nom:'Tanks',role:null,
+  nom:'Tanks',role:null,cache:true,  /* en pause : pas dans le menu pour l'instant */
   resume:'Chacun son tank de papier et ses trois bandes de vie. On se tire des quilles-roquettes ; le dernier debout gagne.',
   aide:{tous:'Flèches : avancer et tourner ; souris : viser ; clic : tirer une quille-roquette. Cache-toi derrière les blocs.'},
   lumiere:{c:[0,0,0],o:[-22,22,-22,22,2,80]},
