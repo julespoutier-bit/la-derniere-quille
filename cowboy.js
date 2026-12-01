@@ -290,7 +290,11 @@ function scenoCowboy(L,dt){
     const main=[cow.x,1.45,cow.z];
     if(cb.lasso){const l=cb.lasso;cordeOndulee(L,main,[l.x,l.y,l.z],.07);
       ajouter(L.mire,M.tout(M.tr(l.x,l.y,l.z),M.rx(Math.PI/2),M.ech(.38,.38,.25)),C_NOIR,0);}
-    else ajouter(L.mire,M.tout(M.tr(cow.x,1.85,cow.z),M.ry(horloge*9),M.rx(Math.PI/2+.25),M.ech(.34,.34,.22)),C_NOIR,0);  /* le lasso tournoie */
+    else{  /* le lasso tournoie au-dessus de la boule, toujours relié à la main par sa corde */
+      const a=horloge*9,boucle=M.tout(M.tr(cow.x,2.05,cow.z),M.ry(a),M.rx(Math.PI/2+.25),M.ech(.34,.34,.22));
+      ajouter(L.mire,boucle,C_NOIR,0);
+      cordeOndulee(L,main,M.pt(boucle,[1,0,0]),.04);
+    }
     let p=[cow.x-Math.sin(cow.cap)*.5,.8,cow.z-Math.cos(cow.cap)*.5];
     for(const q of cb.chaine){const a=cb.j[q];if(!a)continue;const n=[a.x,.45,a.z];cordeOndulee(L,p,n,.05);p=n;}
   }
@@ -308,10 +312,11 @@ function dessinerCheval(L,a,dt){
     ajouter(L.bonhomme,P(M.trs(bas[0],bas[1],bas[2],.05,.07,.05)),ROUGE_TETE,0);  /* tête d'allumette */
   }
   /* le cou : un bâtonnet ; la tête : un haricot de papier */
-  const cou=[0,1.02,.4],tete=[0,1.5,.62+sw*.02*bouge];
-  ajouter(L.corde,P(segment(cou,tete,.03)),blanc,0);
-  for(const [dx,dy,dz,sx,sy,sz] of [[0,1.56,.72,.12,.11,.2],[0,1.5,.88,.1,.095,.12]]){const m=P(M.trs(dx,dy,dz,sx,sy,sz));ajouter(L.bonhomme,m,blanc,0);ajouter(L.bonhommeC,m,C_NOIR,7,.008);}
-  for(const c of [-1,1]){const o=P(M.trs(c*.085,1.61,.76,.035,.035,.03));ajouter(L.yeux,o,[1,1,1],5);ajouter(L.yeux,P(M.trs(c*.1,1.61,.775,.018,.018,.018)),C_NOIR,5);}
+  const cou=[0,1.02,.4],tete=[0,1.78,.7+sw*.02*bouge];  /* un cou plus long */
+  ajouter(L.corde,P(segment(cou,tete,.032)),blanc,0);
+  /* une grosse tête en haricot */
+  for(const [dx,dy,dz,sx,sy,sz] of [[0,1.86,.84,.19,.17,.31],[0,1.77,1.1,.155,.145,.19]]){const m=P(M.trs(dx,dy,dz,sx,sy,sz));ajouter(L.bonhomme,m,blanc,0);ajouter(L.bonhommeC,m,C_NOIR,7,.009);}
+  for(const c of [-1,1]){ajouter(L.yeux,P(M.trs(c*.15,1.94,.9,.055,.055,.045)),[1,1,1],5);ajouter(L.yeux,P(M.trs(c*.175,1.94,.92,.027,.027,.027)),C_NOIR,5);}
   ajouter(L.corde,P(segment([0,1.0,-.42],[0,.7,-.62],.02)),blanc,0);  /* la queue */
   /* le cavalier : une boule de bowling rouge, avec ses trous */
   const rb=.27,bo=P(M.tout(M.tr(0,1.04+rb,-.05),M.ry(-.4),M.ech(rb,rb,rb)));
