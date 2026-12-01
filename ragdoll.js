@@ -79,48 +79,55 @@ function pousser(P,idx,d){let n=0;for(const i of idx)if(P[i].w)n++;if(!n)return;
              7 coude D, 8 main D, 9 pied G, 10 pied D
    repère local : x à droite, y en haut, z devant
    ========================================================================== */
-const REPOS=[[0,.42,0],[-.36,1.0,.02],[.36,1.0,.02],[0,.86,-.38],[0,1.73,0],[-.5,.86,.06],[-.5,.84,.3],[.5,.86,.06],[.5,.84,.3],[-.2,.09,.06],[.2,.09,.06]];
-const RAYONS=[.12,.1,.1,.1,BG.R_H,.06,.15,.06,.15,.12,.12];
-const MASSES=[1,1,1,1,1.1,3,2.4,3,2.4,2,2];  /* masses inverses : la tête pèse, les mains moins */
-const TRONC=[0,1,2,3];
-/* liens rigides, puis articulations dont la raideur dépend de l'alcool */
-const RIGIDES=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3],[1,5],[5,6],[2,7],[7,8]];
-const ARTIC=[[4,1,'cou'],[4,2,'cou'],[4,3,'cou'],[1,6,'coude'],[2,8,'coude'],[5,3,'epaule'],[7,3,'epaule'],[5,2,'epaule'],[7,1,'epaule']];
-const JAMBES=[[0,9],[0,10],[9,10]];
+/* indices : 0 bassin (une boule), 1 épaule G, 2 épaule D, 3 dos, 4 tête, 5 coude G, 6 main G, 7 coude D, 8 main D,
+             9 pied G, 10 pied D, 11 genou G, 12 genou D, 13 bas du ventre */
+const HJ=1.18;  /* hauteur du bassin : de grandes jambes */
+const REPOS=[[0,0,0],[-.38,.88,.02],[.38,.88,.02],[0,.7,-.4],[0,1.58,0],[-.6,.53,.08],[-.62,.2,.38],[.6,.53,.08],[.62,.2,.38],
+  [-.2,.1-HJ,.06],[.2,.1-HJ,.06],[-.2,.66-HJ,.14],[.2,.66-HJ,.14],[0,.28,0]].map(([x,y,z])=>[x,y+HJ,z]);
+const R_BASSIN=.3,R_MAIN=.26;
+const RAYONS=[R_BASSIN,.1,.1,.1,BG.R_H,.07,R_MAIN,.07,R_MAIN,.12,.12,.08,.08,.1];
+const MASSES=[.8,1,1,1,1.1,2.5,1.6,2.5,1.6,1.5,1.5,2,2,1];  /* masses inverses : les grosses mains pèsent */
+const TRONC=[13,1,2,3];
+/* liens rigides (os), puis articulations dont la raideur dépend de l'alcool */
+const RIGIDES=[[13,1],[13,2],[13,3],[1,2],[1,3],[2,3],[1,5],[5,6],[2,7],[7,8],[0,11],[11,9],[0,12],[12,10],[0,13]];
+const ARTIC=[[4,1,'cou'],[4,2,'cou'],[4,3,'cou'],[1,6,'coude'],[2,8,'coude'],[5,3,'epaule'],[7,3,'epaule'],[5,2,'epaule'],[7,1,'epaule'],
+  [0,1,'colonne'],[0,2,'colonne'],[0,3,'colonne'],[0,9,'genou'],[0,10,'genou'],[11,12,'hanche']];
+const PIEDS=[[9,10]];
 function axes(cap){const f=[Math.sin(cap),0,Math.cos(cap)],r=[-Math.cos(cap),0,Math.sin(cap)];return {r,u:[0,1,0],f};}
 const local=(o,A,l)=>[o[0]+A.r[0]*l[0]+A.f[0]*l[2],o[1]+l[1],o[2]+A.r[2]*l[0]+A.f[2]*l[2]];
 function nouveauBonhomme(x,z,cap){
   const A=axes(cap),P=REPOS.map((l,i)=>{const w=local([x,0,z],A,l);return particule(w[0],w[1],w[2],RAYONS[i],MASSES[i]);});
-  for(const k of [0,9,10])P[k].w=0;  /* debout : bassin et pieds sont pilotés */
+  for(const k of [9,10])P[k].w=0;  /* debout : les pieds sont les moteurs, pilotés ; tout le reste est physique */
   const lien=([a,b])=>[a,b,lg(sb(REPOS[a],REPOS[b]))];
-  return {P,rig:RIGIDES.map(lien),art:ARTIC.map(([a,b,k])=>[a,b,lg(sb(REPOS[a],REPOS[b])),k]),jam:JAMBES.map(lien),
-    x,z,cap,vx:0,vz:0,mode:'debout',ko:0,releve:0,energie:100,alcool:0,score:0,tenu:-1,boit:0,
+  return {P,rig:RIGIDES.map(lien),art:ARTIC.map(([a,b,k])=>[a,b,lg(sb(REPOS[a],REPOS[b])),k]),pds:PIEDS.map(lien),
+    x,z,cap,vx:0,vz:0,mode:'debout',ko:0,releve:0,energie:100,alcool:0,score:0,tenu:-1,boit:0,charge:null,
     coup:null,recharge:0,pas:0,penche:[0,0],entree:[0,0],houle:Math.random()*100,dodo:false,cible:null,age:0,hips:2+Math.random()*4};
 }
-/* le repère du tronc, lu dans les particules : haut, droite, devant, et le centre de la boule */
+/* le repère du tronc, lu dans les particules : haut, droite, devant, centre de la boule du ventre */
 function repereTronc(a){
-  const P=a.P,H=pos(P[0]),m=fx(ad(pos(P[1]),pos(P[2])),.5),u=norm(sb(m,H));
+  const P=a.P,H=pos(P[13]),m=fx(ad(pos(P[1]),pos(P[2])),.5),u=norm(sb(m,H));
   let s=sb(pos(P[2]),pos(P[1]));s=norm(sb(s,fx(u,ps(s,u))));
   const f=pv(u,s);
   return {u,r:s,f,C:ad(H,fx(u,BG.R_T)),H};
 }
-/* raideur selon l'alcool : sobre, les articulations tiennent ; ivre, tout ballotte */
+/* raideur selon l'alcool : à jeun, les « muscles » tiennent ; ivre, tout ballotte */
 function souplesse(a){
-  /* compliances (inverse de la raideur), choisies pour des temps de réponse de ~0,06 s à jeun ;
+  /* compliances (inverse de la raideur), réglées pour des temps de réponse de ~0,06–0,1 s à jeun ;
      l'alcool les multiplie : ×16 à mi-ivresse, ×250 au bord du coma pour la posture */
   const k=a.alcool,mou=(v,e)=>v*Math.pow(10,k*e);
-  return {cou:mou(2e-5,3),coude:mou(1e-4,3),epaule:mou(8e-4,2.5),tronc:mou(2.3e-4,2.4),bras:mou(7.6e-4,2.4),tete:mou(3.5e-4,2.4),
-    amort:7-5.6*k,houle:k*k*16,chute:(66-34*k)*RAD,seuil:(9.5-5.5*k)};
+  return {cou:mou(2e-4,2.6),coude:mou(2e-4,2.8),epaule:mou(8e-4,2.5),colonne:mou(6e-4,2.6),genou:mou(2.5e-4,2.6),hanche:mou(6e-4,2),
+    tronc:mou(2.3e-4,2.4),bras:mou(7.6e-4,2.4),tete:mou(3.5e-4,2.4),bassin:mou(3.2e-4,2.3),genouC:mou(1.5e-3,2),
+    amort:7-5.6*k,houle:k*k*16,chute:(64-32*k)*RAD,appui:.62-.22*k,seuil:(15-8.5*k)};
 }
-
 /* ---------- les objets : chaises et quilles à boire, de vrais corps rigides en particules ---------- */
+const CH=1.35,CHAISE=[[-.22,.07,.22],[.22,.07,.22],[-.22,.07,-.22],[.22,.07,-.22],[0,.98,-.22]].map(([x,y,z])=>[x*CH,y===.07?.07:y*CH,z*CH]);
 function nouvelleChaise(id,x,z,cap){
-  const A=axes(cap),L=[[-.22,.07,.22],[.22,.07,.22],[-.22,.07,-.22],[.22,.07,-.22],[0,.98,-.22]];
+  const A=axes(cap),L=CHAISE;
   const P=L.map(l=>{const w=local([x,0,z],A,l);return particule(w[0],w[1],w[2],l[1]>.5?.09:.07,1.6);});
   const C=[];for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)C.push([i,j,lg(sb(L[i],L[j]))]);
   return {id,type:'chaise',P,C,own:0,tenu:-1,repos:0,prise:4};
 }
-const QH=H_QUILLE*1.7;  /* une grosse quille-bouteille */
+const QS=2.2,QH=H_QUILLE*QS;  /* une grosse quille-bouteille */
 function nouvelleQuille(id,x,y,z){
   const P=[particule(x,y+.08,z,.08,2.4),particule(x,y+QH-.06,z,.06,2.4)];
   return {id,type:'quille',P,C:[[0,1,QH-.13]],own:0,tenu:-1,repos:0,prise:1,vide:false};
@@ -239,9 +246,8 @@ function simulerBagarre(dt){
     }
   }
 }
-/* commandes : le joueur, ou un bot ; elles ne bougent que le bas du corps */
+/* commandes : le joueur, ou un bot ; elles ne pilotent que les pieds (et les gestes) */
 function piloter(i,a,dt){
-  const S=souplesse(a);
   a.recharge=Math.max(0,a.recharge-dt);
   /* l'énergie fond ; l'alcool redescend doucement */
   a.energie=Math.max(0,a.energie-dt*bg.R.soif*1.1);
@@ -251,9 +257,11 @@ function piloter(i,a,dt){
   if(a.alcool>.35&&(a.hips-=dt)<0){a.hips=2+Math.random()*5/(a.alcool+.2);hoquet(a);}
   if(a.mode==='ko'){
     a.ko-=dt;const H=a.P[0];a.x=H.x;a.z=H.z;
-    if(a.ko<=0){a.mode='releve';a.releve=0;a.y0=H.y;a.x0=H.x;a.z0=H.z;
+    if(a.ko<=0){  /* on se relève : les pieds reviennent sous le bassin, les muscles se raidissent peu à peu */
+      a.mode='releve';a.releve=0;a.x=H.x;a.z=H.z;a.pied0=[pos(a.P[9]),pos(a.P[10])];
+      const T=repereTronc(a);a.cap=Math.atan2(T.f[0],T.f[2]);if(!isFinite(a.cap))a.cap=0;
       if(a.dodo){a.energie=Math.max(a.energie,30);a.dodo=false;}
-      for(const k of [0,9,10])a.P[k].w=0;}
+      for(const k of [9,10])a.P[k].w=0;}
     return;
   }
   /* entrée : clavier ou bot ; l'alcool la retarde et la fait dériver */
@@ -263,151 +271,175 @@ function piloter(i,a,dt){
   a.entree[0]+=(cmd.d[0]-a.entree[0])*lag;a.entree[1]+=(cmd.d[1]-a.entree[1])*lag;
   let [dx,dz]=a.entree;
   if(a.alcool>.05){const derive=Math.sin(t*1.7+a.houle)*a.alcool*.9,c=Math.cos(derive),s=Math.sin(derive);[dx,dz]=[dx*c-dz*s,dx*s+dz*c];}
-  const v=BG.V*(a.tenu>=0&&objet(a.tenu)&&objet(a.tenu).type==='chaise'?.8:1);
-  a.vx=approche(a.vx,dx*v,16*dt);a.vz=approche(a.vz,dz*v,16*dt);
+  const v=BG.V*(a.tenu>=0&&objet(a.tenu)&&objet(a.tenu).type==='chaise'?.8:1)*(a.charge?.6:1);
+  a.vx=approche(a.vx,dx*v,14*dt);a.vz=approche(a.vz,dz*v,14*dt);
   const sp=Math.hypot(a.vx,a.vz);
-  if(a.coup&&a.coup.t<.2||a.vise>0){a.vise=Math.max(0,(a.vise||0)-dt);let d=a.capVise-a.cap;d=Math.atan2(Math.sin(d),Math.cos(d));a.cap+=borne(d*dt*14,-8*dt,8*dt);}
+  if(a.coup&&a.coup.t<.2||a.vise>0||a.charge){a.vise=Math.max(0,(a.vise||0)-dt);if(i===moiBG()&&a.charge)a.capVise=bg.lacet;
+    let d=a.capVise-a.cap;d=Math.atan2(Math.sin(d),Math.cos(d));a.cap+=borne(d*dt*14,-8*dt,8*dt);}
   else if(sp>.3){let d=Math.atan2(a.vx,a.vz)-a.cap;d=Math.atan2(Math.sin(d),Math.cos(d));a.cap+=d*Math.min(1,dt*(9-5*a.alcool));}
-  a.x+=a.vx*dt;a.z+=a.vz*dt;a.pas+=sp*dt*5.2;
-  /* le bassin ne traverse ni le décor ni les autres */
+  a.x+=a.vx*dt;a.z+=a.vz*dt;a.pas+=sp*dt*4.2;
+  /* le point d'appui (sous les pieds) ne traverse ni le décor ni les autres */
   if(a.mode==='debout'){
-    sortirDesMurs(a,.42,bg.murs);
+    sortirDesMurs(a,.45,bg.murs);
     for(const [k,b] of bg.j.entries()){if(!b||k===i||b.mode==='ko')continue;
-      const ex=a.x-b.P[0].x,ez=a.z-b.P[0].z,d=Math.hypot(ex,ez);if(d<.8&&d>1e-4){a.x=b.P[0].x+ex/d*.8;a.z=b.P[0].z+ez/d*.8;}}
+      const ex=a.x-b.x,ez=a.z-b.z,d=Math.hypot(ex,ez);if(d<.85&&d>1e-4){a.x=b.x+ex/d*.85;a.z=b.z+ez/d*.85;}}
   }
-  if(a.coup){a.coup.t+=dt;if(a.coup.t>.42)a.coup=null;}
-  if(a.boit>0){a.boit-=dt;if(a.boit<=0)finirDeBoire(i,a);}
+  if(a.charge){a.charge.t+=dt;if(a.charge.but!==undefined&&a.charge.t>=a.charge.but)lacherCharge(i,a);}
+  if(a.coup){a.coup.t+=dt;if(a.coup.t>.45)a.coup=null;}
+  if(a.boit>0){
+    const ph=1.4-a.boit;a.boit-=dt;
+    for(const [k,seuil] of [[0,.45],[1,1.05]])if(ph>=seuil&&!(a.toc&1<<k)){a.toc|=1<<k;toc(a,k?3.2:2.2);}  /* la quille me cogne le crâne */
+    if(a.boit<=0)finirDeBoire(i,a);
+  }
   /* le haut du corps penche dans le sens de l'accélération : l'inertie se voit */
   a.penche[0]=approche(a.penche[0],a.vx*.05,dt*2);a.penche[1]=approche(a.penche[1],a.vz*.05,dt*2);
 }
-/* une étape de physique pour un bonhomme qu'on simule ici */
+/* la quille qu'on boit tape la tête : un vrai choc physique sur la tête */
+function toc(a,f){
+  const T=repereTronc(a),H=a.P[4];H.vx-=T.f[0]*f;H.vy+=f*.35;H.vz-=T.f[2]*f;
+  crier(H.x,-H.z,f>3?'BONK !':'TOC !');bip(f>3?150:220,.1,'square',.15,.7);
+}
+/* une étape de physique pour un bonhomme simulé ici : seuls les pieds sont pilotés, des « muscles » (ressorts) font le reste */
 function physiqueBonhomme(i,a,h,u){
   const P=a.P,S=souplesse(a),A=axes(a.cap),debout=a.mode!=='ko';
-  /* le bas du corps est piloté : bassin et pieds sont « cinématiques » */
-  if(a.mode==='debout'||a.mode==='releve'){
-    let by=.42;
-    if(a.mode==='releve'){const s=Math.min(1,a.releve/1.1),e=s*s*(3-2*s);by=a.y0+(.42-a.y0)*e;a.x=a.x0;a.z=a.z0;}
-    const H=P[0];H.ox=H.x;H.oy=H.y;H.oz=H.z;H.x=a.x;H.y=by+Math.abs(Math.sin(a.pas))*.035*Math.min(1,Math.hypot(a.vx,a.vz));H.z=a.z;
-    H.vx=a.vx;H.vz=a.vz;H.vy=0;
-    const sp=Math.min(1,Math.hypot(a.vx,a.vz)/2);
+  const rel=a.mode==='releve'?Math.min(1,a.releve/1.2):1,mollesse=Math.pow(10,(1-rel)*1.6);  /* au relevé, les muscles se tendent peu à peu */
+  if(debout){
+    /* les pieds marchent : un vrai cycle de pas, pied levé, pied posé */
+    const sp=Math.min(1,Math.hypot(a.vx,a.vz)/2.5);
     for(const [k,c] of [[9,-1],[10,1]]){
-      const ph=a.pas+(c>0?Math.PI:0),av=Math.sin(ph)*.32*sp,lev=Math.max(0,Math.cos(ph))*.14*sp;
-      const w=local([a.x,0,a.z],A,[c*.2,.09+lev,.06+av]),p=P[k];
-      p.ox=p.x;p.oy=p.y;p.oz=p.z;p.x=w[0];p.y=w[1];p.z=w[2];
+      const ph=a.pas+(c>0?Math.PI:0),av=Math.sin(ph)*.38*sp,lev=Math.max(0,Math.cos(ph))*.24*sp;
+      let w=local([a.x,0,a.z],A,[c*.21,.1+lev,.06+av]);
+      if(a.mode==='releve'){const p0=a.pied0[k-9],e=Math.min(1,a.releve/.5);w=[p0[0]+(w[0]-p0[0])*e,Math.max(.1,p0[1]+(w[1]-p0[1])*e),p0[2]+(w[2]-p0[2])*e];}
+      const p=P[k];p.ox=p.x;p.oy=p.y;p.oz=p.z;p.x=w[0];p.y=w[1];p.z=w[2];p.vx=(p.x-p.ox)/h;p.vy=(p.y-p.oy)/h;p.vz=(p.z-p.oz)/h;
     }
   }
-  /* forces : l'ivresse fait tanguer le tronc et la tête */
+  /* forces : l'ivresse fait tanguer le bassin, le tronc et la tête */
   const ho=S.houle;
-  if(ho>0&&debout){const ax=Math.sin(t*1.31+a.houle)*ho,az=Math.sin(t*.93+a.houle*1.7)*ho;for(const k of [1,2,3,4]){P[k].vx+=ax*h;P[k].vz+=az*h;}}
-  integrer(P,h,debout?S.amort:1.2);
-  for(const k of [5,6,7,8])P[k].amort=debout?S.amort*.8:1;
-  P[4].amort=debout?S.amort*.9:1;
-  /* les cibles de posture, calculées depuis le bassin et le cap */
-  const T=repereTronc(a),H=pos(P[0]);
-  const pun=debout&&a.coup&&a.coup.t<.22?a.coup:null;  /* un coup en cours : le tronc plonge, l'épaule avance */
+  if(ho>0&&debout){const ax=Math.sin(t*1.31+a.houle)*ho,az=Math.sin(t*.93+a.houle*1.7)*ho;for(const k of [0,1,2,3,4,13]){P[k].vx+=ax*h*(k?1:.5);P[k].vz+=az*h*(k?1:.5);}}
+  integrer(P,h,debout?S.amort:1.1);
+  for(const k of [5,6,7,8])P[k].amort=debout?S.amort*.8:.9;
+  P[4].amort=debout?S.amort*.9:.9;
+  const T=repereTronc(a);
+  const pun=debout&&a.coup&&a.coup.t<.24?a.coup:null,ch=debout&&a.charge?a.charge:null;
+  const pw=pun?pun.p:1,armee=ch?Math.min(1,ch.t/.9):0;
   if(debout){
-    const pen=[a.penche[0]+(pun?A.f[0]*.3:0),0,a.penche[1]+(pun?A.f[2]*.3:0)],base=ad(H,pen),hy=-.42;
-    const aT=a.mode==='releve'?S.tronc*Math.pow(10,(1-Math.min(1,a.releve/1.1))*1.5):S.tronc;
-    for(const k of [1,2,3]){const ep=pun&&k===(pun.c>0?2:1)?.12:pun&&k===(pun.c>0?1:2)?-.05:0;
-      ressort(P[k],ad(local([base[0],0,base[2]],A,[REPOS[k][0],0,REPOS[k][2]+ep]),[0,REPOS[k][1]+hy+H[1]-(pun?.06:0),0]),aT/(h*h));}
-    ressort(P[4],ad(T.C,fx(T.u,.9)),S.tete/(h*h));
-    /* les mains : garde, coup de poing, bouteille à la bouche, chaise brandie */
+    /* le bassin est tenu au-dessus des pieds par des muscles : c'est lui qui suit, avec un temps de retard */
+    const mid=fx(ad(pos(P[9]),pos(P[10])),.5);
+    const pen=[a.penche[0]+(pun?A.f[0]*.22*pw:0)-(ch?A.f[0]*.12*armee:0),0,a.penche[1]+(pun?A.f[2]*.22*pw:0)-(ch?A.f[2]*.12*armee:0)];
+    const bx=(mid[0]+a.x)/2+pen[0]*.5,bz=(mid[2]+a.z)/2+pen[2]*.5,by=HJ-Math.abs(Math.sin(a.pas*2))*.03*Math.min(1,Math.hypot(a.vx,a.vz))-(pun?.05:0);
+    ressort(P[0],[bx,by,bz],S.bassin*mollesse/(h*h));
+    /* les genoux sont poussés vers l'avant : ils plient du bon côté */
+    for(const [k,c] of [[11,-1],[12,1]]){const pied=pos(P[k===11?9:10]);
+      ressort(P[k],[(pied[0]+bx)/2+A.f[0]*.12+A.r[0]*c*.02,(pied[1]+by)/2+.02,(pied[2]+bz)/2+A.f[2]*.12+A.r[2]*c*.02],S.genouC*mollesse/(h*h));}
+    /* le tronc : cibles calculées depuis le bassin réel (pas depuis la commande) — il suit le bassin, qui suit les pieds */
+    const B=pos(P[0]),base=[B[0]+pen[0],0,B[2]+pen[2]],aT=S.tronc*mollesse;
+    for(const k of [1,2,3]){
+      const ep=pun&&k===(pun.c>0?2:1)?.14:pun&&k===(pun.c>0?1:2)?-.06:ch&&k===(ch.c>0?2:1)?-.22*armee:ch&&k===(ch.c>0?1:2)?.1*armee:0;
+      ressort(P[k],ad(local(base,A,[REPOS[k][0],0,REPOS[k][2]+ep]),[0,REPOS[k][1]-REPOS[0][1]+B[1]-(pun?.06:0),0]),aT/(h*h));}
+    ressort(P[4],ad(T.C,fx(T.u,.9)),S.tete*mollesse/(h*h));
+    /* les mains : garde, armé, coup, bouteille à la bouche, chaise brandie */
+    const tenu=a.tenu>=0?objet(a.tenu):null;
     const cibleMain=c=>{
-      const g=ad(ad(ad(T.C,fx(T.r,c*.5)),fx(T.f,.32)),fx(T.u,.02));
-      const tenu=a.tenu>=0?objet(a.tenu):null;
+      const ep=pos(P[c>0?2:1]);
       if(c>0&&tenu){
-        if(tenu.type==='chaise')return ad(ad(ad(T.C,fx(T.r,.45)),fx(T.f,.33)),fx(T.u,.45));  /* le haut du dossier */
-        if(a.boit>0)return ad(ad(ad(T.C,fx(T.u,.62)),fx(T.f,.62)),fx(T.r,.05));  /* le goulot à la bouche */
-        return ad(ad(T.C,fx(T.r,.55)),fx(T.f,.35));
+        if(tenu.type==='chaise')return ad(ad(ad(T.C,fx(T.r,.7)),fx(T.f,.28)),fx(T.u,.83));  /* le haut du dossier */
+        if(a.boit>0){const ph=1.4-a.boit,cogne=ph>.42&&ph<.55||ph>1.02&&ph<1.17;  /* au goulot… et parfois dans le crâne */
+          return ad(ad(pos(P[4]),fx(T.f,cogne?.25:.62)),fx(T.u,cogne?.05:-.3));}
+        if(ch)return ad(ad(ad(ep,fx(T.f,-.35*armee)),fx(T.u,.35+.3*armee)),fx(T.r,.15));  /* armé pour lancer */
+        return ad(ad(ad(T.C,fx(T.r,.8)),fx(T.f,.4)),fx(T.u,-.25));
       }
-      if(pun&&pun.c===c)return ad(ad(pos(P[c>0?2:1]),fx(T.f,.58)),fx(T.u,.04));  /* bras tendu, à portée réelle */
-      return g;
+      if(ch&&ch.c===c)return ad(ad(ad(ep,fx(T.f,-.32*armee)),fx(T.u,-.18)),fx(T.r,c*(.2+.15*armee)));  /* le poing recule, on arme */
+      if(pun&&pun.c===c)return ad(ad(ep,fx(T.f,.9)),fx(T.u,.02));  /* bras tendu, à portée réelle */
+      return ad(ad(ad(T.C,fx(T.r,c*.62)),fx(T.f,.55)),fx(T.u,-.12));  /* la garde */
     };
     for(const [k,c] of [[6,-1],[8,1]]){
       const pc=pun&&pun.c===c;
-      /* le coup : un ressort raide, la main part à ~10 m/s ; ivre, il est plus lent et plus mou */
-      ressort(P[k],cibleMain(c),(pc?6e-4*Math.pow(10,a.alcool*.8):S.bras)/(h*h));
+      /* le coup : plus il a été armé longtemps, plus le ressort est raide, plus la main part vite */
+      ressort(P[k],cibleMain(c),(pc?6e-4/pw*Math.pow(10,a.alcool*.8):S.bras*mollesse)/(h*h));
     }
   }
-  /* contraintes : rigides, articulations (souplesse = alcool), jambes en ragdoll */
+  /* contraintes : os rigides, articulations (souplesse = alcool) ; au tapis, tout est mou */
   for(let it=0;it<2;it++){
     for(const [x,y,L] of a.rig)contrainte(P[x],P[y],L,0);
     for(const [x,y,L,k] of a.art){
       if(pun&&(k==='epaule'&&x===(pun.c>0?7:5)||k==='coude'&&y===(pun.c>0?8:6)))continue;  /* le bras qui frappe se déplie librement */
-      let Lc=L;if(k==='coude'){const c=y===8?1:0;a.coudeL=a.coudeL||[L,L];a.coudeL[c]=pun&&y===(pun.c>0?8:6)?.43:approche(a.coudeL[c],L,h*2.5);Lc=a.coudeL[c];}  /* il se replie en douceur */
-      contrainte(P[x],P[y],Lc,(debout?S[k]:S[k]*20)/(h*h));}
-    if(!debout||a.mode==='releve')for(const [x,y,L] of a.jam)contrainte(P[x],P[y],L,y===10&&x===9?2e-3/(h*h):0);
+      let Lc=L;if(k==='coude'){const c=y===8?1:0;a.coudeL=a.coudeL||[L,L];const tend=pun&&y===(pun.c>0?8:6);a.coudeL[c]=approche(a.coudeL[c],tend?.86:L,h*(tend?10:2.5));Lc=a.coudeL[c];}
+      contrainte(P[x],P[y],Lc,(debout?S[k]*(k==='genou'?mollesse:1):S[k]*25)/(h*h));}
+    if(!debout)for(const [x,y,L] of a.pds)contrainte(P[x],P[y],L,4e-3/(h*h));
   }
-  /* chocs : la boule du ventre, la tête, les mains contre le décor */
+  /* chocs : ventre, bassin, tête, mains, genoux contre le décor */
   particulesAuDecor(P);
   let T2=repereTronc(a),c=horsDecor(T2.C,BG.R_T);if(lg(c.d)>0)pousser(P,TRONC,c.d);
-  /* la tête ne rentre pas dans le ventre */
-  {const d=sb(pos(P[4]),T2.C),l=lg(d),m=BG.R_T+BG.R_H-.08;if(l<m&&l>1e-5){const k=(m-l)/l;P[4].x+=d[0]*k;P[4].y+=d[1]*k;P[4].z+=d[2]*k;}}
-  /* les mains et coudes restent hors du ventre */
-  for(const k of [5,6,7,8]){const p=P[k],d=sb(pos(p),T2.C),l=lg(d),m=BG.R_T+p.r;if(l<m&&l>1e-5){const s=(m-l)/l;p.x+=d[0]*s;p.y+=d[1]*s;p.z+=d[2]*s;}}
+  const hors=(k,centre,m)=>{const p=P[k],d=sb(pos(p),centre),l=lg(d);if(l<m&&l>1e-5){const s=(m-l)/l;p.x+=d[0]*s;p.y+=d[1]*s;p.z+=d[2]*s;}};
+  hors(4,T2.C,BG.R_T+BG.R_H-.08);  /* la tête ne rentre pas dans le ventre */
+  for(const k of [5,6,7,8]){hors(k,T2.C,BG.R_T+P[k].r);hors(k,pos(P[0]),R_BASSIN+P[k].r);hors(k,pos(P[4]),BG.R_H+P[k].r*.7);}
+  for(const k of [11,12])hors(k,T2.C,BG.R_T+.08);
   /* contre les autres bonshommes : on ne pousse que soi */
   for(const [k,b] of bg.j.entries()){
-    if(!b||k===i)continue;const Tb=bg.T[k];if(Math.abs(Tb.C[0]-T2.C[0])>2||Math.abs(Tb.C[2]-T2.C[2])>2)continue;
-    for(const [mien,rm,qui] of [[T2.C,BG.R_T,TRONC],[pos(P[4]),BG.R_H,[4]]])
-      for(const [sien,rs] of [[Tb.C,BG.R_T],[pos(b.P[4]),BG.R_H]]){
+    if(!b||k===i)continue;const Tb=bg.T[k];if(Math.abs(Tb.C[0]-T2.C[0])>2.5||Math.abs(Tb.C[2]-T2.C[2])>2.5)continue;
+    for(const [mien,rm,qui] of [[T2.C,BG.R_T,TRONC],[pos(P[4]),BG.R_H,[4]],[pos(P[0]),R_BASSIN,[0]]])
+      for(const [sien,rs] of [[Tb.C,BG.R_T],[pos(b.P[4]),BG.R_H],[pos(b.P[0]),R_BASSIN]]){
         const d=sb(mien,sien),l=lg(d),m=rm+rs;
         if(l<m&&l>1e-5)pousser(P,qui,fx(d,(m-l)/l*(locale(k)?.5:1)));
       }
   }
-  /* la bouteille ou la chaise tenue : un lien physique entre la main et l'objet */
+  /* ce qu'on tient : un lien physique entre la main et l'objet */
   const tenu=a.tenu>=0?objet(a.tenu):null;
   if(tenu&&tenu.own===i){const q=tenu.P[tenu.type==='chaise'?4:1];
     if(tenu.type==='chaise'&&debout){  /* la chaise brandie : des ressorts la tiennent soulevée sur le côté, elle ballotte */
-      const O=ad(ad(ad(T2.C,fx(T2.r,.45)),fx(T2.f,.55)),fx(T2.u,-.53)),L=[[-.22,.07,.22],[.22,.07,.22],[-.22,.07,-.22],[.22,.07,-.22],[0,.98,-.22]];
-      tenu.P.forEach((p,n)=>ressort(p,ad(ad(ad(O,fx(T2.r,L[n][0])),fx(T2.u,L[n][1])),fx(T2.f,L[n][2])),(2e-3*Math.pow(10,a.alcool*1.5))/(h*h)));
+      const armee2=a.charge?Math.min(1,a.charge.t/.9):0;
+      const O=ad(ad(ad(T2.C,fx(T2.r,.7)),fx(T2.f,.5-.6*armee2)),fx(T2.u,-.15+.4*armee2));
+      tenu.P.forEach((p,n)=>{const L=CHAISE[n];ressort(p,ad(ad(ad(O,fx(T2.r,L[0])),fx(T2.u,L[1])),fx(T2.f,L[2])),(2e-3*Math.pow(10,a.alcool*1.5))/(h*h));});
     }
-    contrainte(P[8],q,tenu.type==='chaise'?.12:.05,(tenu.type==='chaise'?2e-6:1e-6)/(h*h));}
+    contrainte(P[8],q,tenu.type==='chaise'?.16:.08,(tenu.type==='chaise'?2e-6:1e-6)/(h*h));}
   vitesses(P,h);
   if(a.mode==='releve')a.releve+=h;
 }
 function apresPhysique(i,a,dt){
-  if(a.mode==='releve'&&a.releve>=1.15){a.mode='debout';a.x=a.P[0].x;a.z=a.P[0].z;}
+  if(a.mode==='releve'&&a.releve>=1.25){a.mode='debout';a.x=(a.P[9].x+a.P[10].x)/2;a.z=(a.P[9].z+a.P[10].z)/2;}
   if(a.mode!=='debout')return;
   const T=repereTronc(a),S=souplesse(a);
-  /* perte d'équilibre : le tronc penche trop, on s'écroule */
-  if(Math.acos(borne(T.u[1],-1,1))>S.chute){crier(a.x,-a.z,'OUPS');tomber(a,[a.vx*.3,0,a.vz*.3]);return;}
+  /* perte d'équilibre : le bassin sort de l'appui des pieds, ou le tronc penche trop */
+  const mid=fx(ad(pos(a.P[9]),pos(a.P[10])),.5),hors=Math.hypot(a.P[0].x-mid[0],a.P[0].z-mid[2]);
+  if(a.coup||a.charge)a.grace=.35;else a.grace=Math.max(0,(a.grace||0)-dt);  /* on ne se fait pas tomber soi-même en frappant */
+  if(!(a.grace>0)&&(hors>S.appui||Math.acos(borne(T.u[1],-1,1))>S.chute)){crier(a.x,-a.z,'OUPS');tomber(a,[0,0,0]);return;}
   /* collision violente avec un autre : c'est moi qui décide si je tombe */
-  const C=T.C,va=[a.vx,0,a.vz];
+  const C=T.C;
   for(const [k,b] of bg.j.entries()){
     if(!b||k===i)continue;const Tb=repereTronc(b),d=sb(C,Tb.C),l=lg(d);
     if(l>BG.R_T*2+.12)continue;
-    const vb=locale(k)?[b.vx||0,0,b.vz||0]:b.vT||[0,0,0],n=fx(d,-1/(l||1)),fr=ps(vb,n);  /* vitesse de l'autre vers moi */
-    if(fr>S.seuil*.75&&!(a.cogneDe===k&&t-a.cogneT<1)){a.cogneDe=k;a.cogneT=t;tomber(a,fx(vb,.7));evenement({e:'ko',q:i,par:k});}
+    const vb=locale(k)?[b.P[13].vx||0,0,b.P[13].vz||0]:b.vT||[0,0,0],n=fx(d,-1/(l||1)),fr=ps(vb,n);  /* vitesse de l'autre vers moi */
+    if(fr>S.seuil*.6&&!(a.cogneDe===k&&t-a.cogneT<1)){a.cogneDe=k;a.cogneT=t;tomber(a,fx(vb,.7));evenement({e:'ko',q:i,par:k});}
   }
   /* la main du coup de poing : elle cogne ce qu'elle rencontre */
-  if(a.coup&&!a.coup.touche&&a.coup.t<.26){
-    const m=a.P[a.coup.c>0?8:6],vm=[m.vx,m.vy,m.vz],F=Math.min(lg(vm),10)*bg.R.force;  /* plafonné : pas de pics numériques */
+  if(a.coup&&!a.coup.touche&&a.coup.t<.3){
+    const m=a.P[a.coup.c>0?8:6],vm=[m.vx,m.vy,m.vz],F=Math.min(lg(vm),10*a.coup.p)*bg.R.force*1.35;  /* plafonné : pas de pics numériques */
     for(const [k,b] of bg.j.entries()){
       if(!b||k===i||b.mode==='ko')continue;const Tb=repereTronc(b);
-      for(const [z,c,r] of [['t',pos(b.P[4]),BG.R_H],['c',Tb.C,BG.R_T]]){
+      for(const [z,c,r] of [['t',pos(b.P[4]),BG.R_H],['c',Tb.C,BG.R_T],['b',pos(b.P[0]),R_BASSIN]]){
         if(lg(sb(pos(m),c))<r+m.r+.04&&F>2){
-          a.coup.touche=true;const kz=z==='t'?1.25:1,imp=fx(norm(ad(ad(vm,fx(T.f,lg(vm)*.6)),[0,.15*lg(vm),0])),F*kz);
+          a.coup.touche=true;const kz=z==='t'?1.25:z==='b'?.8:1,imp=fx(norm(ad(ad(vm,fx(T.f,lg(vm)*.6)),[0,.15*lg(vm),0])),F*kz);
           evenement({e:'coup',q:k,de:i,z,i:imp.map(r2),f:r2(F*kz)});
-          bip(120,.12,'square',.2,.5);break;
+          bip(120-a.coup.p*20,.12+a.coup.p*.05,'square',.2,.5);break;
         }
       }
       if(a.coup.touche)break;
     }
     if(!a.coup.touche)for(const o of bg.o){if(o.tenu>=0)continue;  /* on peut aussi cogner les objets */
-      if(o.P.some(p=>lg(sb(pos(p),pos(m)))<p.r+m.r+.05)){a.coup.touche=true;evenement({e:'pousse',o:o.id,i:fx(vm,.5).map(r2)});break;}}
+      if(o.P.some(p=>lg(sb(pos(p),pos(m)))<p.r+m.r+.05)){a.coup.touche=true;evenement({e:'pousse',o:o.id,i:fx(vm,.5*a.coup.p).map(r2)});break;}}
   }
 }
 function tomber(a,v){
   if(a.mode==='ko')return;
   a.mode='ko';a.ko=BG.KO+a.alcool*2.5;
   const P=a.P;
-  for(const k of [0,9,10]){P[k].w=P[k].w0;P[k].vx=a.vx;P[k].vy=0;P[k].vz=a.vz;}
+  for(const k of [9,10]){P[k].w=P[k].w0;}
   for(const p of P){p.vx+=v[0];p.vy+=v[1];p.vz+=v[2];}
   if(a.tenu>=0)lacher(a,null);
-  a.coup=null;a.boit=0;a.vx=a.vz=0;a.entree=[0,0];
+  a.coup=null;a.charge=null;a.boit=0;a.vx=a.vz=0;a.entree=[0,0];
   bip(180,.35,'triangle',.2,.4);
 }
-function hoquet(a){crier(a.P[4].x,-a.P[4].z,'HIPS !');a.P[4].vy+=2.2;a.P[1].vy+=1;a.P[2].vy+=1;bip(700,.08,'square',.06,1.6);}
+function hoquet(a){crier(a.P[4].x,-a.P[4].z,'HIPS !');a.P[4].vy+=2.2;a.P[0].vy+=.6;a.P[1].vy+=1;a.P[2].vy+=1;bip(700,.08,'square',.06,1.6);}
 const objet=id=>bg.o[id];
 
 /* les objets : chacun simule ceux qu'il possède */
@@ -424,9 +456,9 @@ function physiqueObjets(h){
     particulesAuDecor(o.P);
     /* contre les bonshommes : si je simule aussi le bonhomme, on se pousse l'un l'autre */
     for(const [k,b] of bg.j.entries()){
-      if(!b||o.tenu===k)continue;const H0=b.P[0];if(Math.abs(H0.x-c0.x)>2.2||Math.abs(H0.z-c0.z)>2.2)continue;
+      if(!b||o.tenu===k&&o.type==='chaise')continue;const H0=b.P[0];if(Math.abs(H0.x-c0.x)>2.2||Math.abs(H0.z-c0.z)>2.2)continue;
       const Tb=bg.T[k]||repereTronc(b),mien=locale(k);
-      for(const p of o.P)for(const [c,r,qui] of [[Tb.C,BG.R_T,TRONC],[pos(b.P[4]),BG.R_H,[4]],[pos(b.P[9]),.14,[9]],[pos(b.P[10]),.14,[10]]]){
+      for(const p of o.P)for(const [c,r,qui] of [[Tb.C,BG.R_T,TRONC],[pos(b.P[4]),BG.R_H,[4]],[pos(b.P[0]),R_BASSIN,[0]],[pos(b.P[9]),.14,[9]],[pos(b.P[10]),.14,[10]]]){
         const d=sb(pos(p),c),l=lg(d),m=r+p.r;
         if(l<m&&l>1e-5){const s=(m-l)/l;p.x+=d[0]*s*(mien?.6:1);p.y+=d[1]*s*(mien?.6:1);p.z+=d[2]*s*(mien?.6:1);
           if(mien)pousser(b.P,qui,fx(d,-s*.4));}
@@ -448,7 +480,7 @@ function surveillerObjet(o,dt){
   for(const [k,b] of bg.j.entries()){
     if(!b||b.mode==='ko'||k===o.lanceur&&t-o.lanceT<.4)continue;
     const Tb=repereTronc(b);
-    for(const [z,c,r] of [['t',pos(b.P[4]),BG.R_H],['c',Tb.C,BG.R_T]]){
+    for(const [z,c,r] of [['t',pos(b.P[4]),BG.R_H],['c',Tb.C,BG.R_T],['b',pos(b.P[0]),R_BASSIN]]){
       if(o.P.some(p=>lg(sb(pos(p),c))<r+p.r+.05)){
         const cle=o.id+'-'+k;if(bg.chocs[cle]&&t-bg.chocs[cle]<.6)continue;bg.chocs[cle]=t;
         const vm=fx(o.P.reduce((s,p)=>ad(s,[p.vx,p.vy,p.vz]),[0,0,0]),1/o.P.length),F=lg(vm)*(o.type==='chaise'?1.6:1.1)*bg.R.force;
@@ -473,28 +505,42 @@ function suivreDistant(a,dt){
 }
 
 /* ---------- les gestes ---------- */
-function frapper(i,a){
-  if(!a||a.mode!=='debout'||a.recharge>0||a.boit>0)return;
+/* clic enfoncé : on arme ; plus on attend, plus ça part fort */
+function commencerCharge(i,a,but){
+  if(!a||a.mode!=='debout'||a.recharge>0||a.boit>0||a.charge)return;
+  a.charge={t:0,c:a.tenu>=0?1:-(a.dernierPoing||1),but};
+  if(i===moiBG())a.capVise=bg.lacet;else if(!(a.vise>0))a.capVise=a.cap;
+}
+function lacherCharge(i,a){
+  if(!a||!a.charge)return;const ch=a.charge;a.charge=null;
+  if(a.mode!=='debout')return;
+  const p=1+1.9*Math.min(1,ch.t/.9);
   const tenu=a.tenu>=0?objet(a.tenu):null;
-  if(tenu){lancerObjet(i,a,tenu);return;}
-  /* la main part vraiment : on lui donne une vitesse, puis un ressort très raide la tire vers l'avant */
-  const c=a.dernierPoing=-(a.dernierPoing||1);a.coup={c,t:0,touche:false};a.recharge=.38+a.alcool*.3;
+  if(tenu){lancerObjet(i,a,tenu,p);return;}
+  frapper(i,a,p,ch.c);
+}
+function frapper(i,a,p,c){
+  if(!a||a.mode!=='debout'||a.boit>0)return;
+  p=p||1;c=c||(a.dernierPoing=-(a.dernierPoing||1));a.dernierPoing=c;
+  /* la main part vraiment : une vitesse de départ, puis un ressort raide la tire vers l'avant */
+  a.coup={c,t:0,touche:false,p};a.recharge=.3+a.alcool*.3;
   if(i===moiBG()){a.capVise=bg.lacet;a.vise=.25;}else if(!(a.vise>0))a.capVise=a.cap;
-  const T=repereTronc(a),m=a.P[c>0?8:6],v=fx(ad(T.f,[0,.1,0]),2.5*(1-a.alcool*.35));
+  const T=repereTronc(a),m=a.P[c>0?8:6],v=fx(ad(T.f,[0,.1,0]),3*p*(1-a.alcool*.35));
   m.vx+=v[0]+a.vx;m.vy+=v[1];m.vz+=v[2]+a.vz;
-  const ep=a.P[c>0?2:1];ep.vx+=T.f[0]*2.2;ep.vz+=T.f[2]*2.2;  /* l'épaule suit : le tronc vrille */
-  bip(300,.08,'triangle',.08,.5);
+  const ep=a.P[c>0?2:1];ep.vx+=T.f[0]*2*p;ep.vz+=T.f[2]*2*p;  /* l'épaule suit : le tronc vrille */
+  if(p>2.2)crier(m.x,-m.z,'HAAA !');
+  bip(300-p*40,.08+p*.04,'triangle',.08,.5);
 }
 function prendre(i,a){
   if(!a||a.mode!=='debout'||a.boit>0)return;
   if(a.tenu>=0){lacher(a,[a.vx,0,a.vz]);return;}
-  const T=repereTronc(a),devant=ad(T.C,fx(T.f,.6));
-  let best=null,bd=1.35;
+  const T=repereTronc(a),devant=ad(T.C,fx(T.f,.75));
+  let best=null,bd=1.7;
   for(const o of bg.o){if(o.tenu>=0)continue;
     const p=o.P[o.type==='chaise'?4:1],d=Math.hypot(p.x-devant[0],(p.y-devant[1])*.5,p.z-devant[2]);if(d<bd){bd=d;best=o;}}
   if(!best){bip(160,.08,'triangle',.05,.8);return;}
   evenement({e:'prend',o:best.id,q:i});
-  if(best.type==='quille'&&!best.vide)a.boit=1.4;
+  if(best.type==='quille'&&!best.vide){a.boit=1.4;a.toc=0;}
 }
 function lacher(a,v){
   const o=objet(a.tenu);a.tenu=-1;if(!o)return;
@@ -502,10 +548,10 @@ function lacher(a,v){
   if(v)for(const p of o.P){p.vx=v[0];p.vy=v[1];p.vz=v[2];}
   const i=bg.j.indexOf(a);evenement({e:'lache',o:o.id,q:i});
 }
-function lancerObjet(i,a,o){
-  const T=repereTronc(a);
+function lancerObjet(i,a,o,p){
+  const T=repereTronc(a);p=p||1;
   let f=T.f;if(i===moiBG()){const d=devantDe(bg.lacet);f=[d[0],0,d[1]];a.capVise=bg.lacet;a.vise=.3;}
-  const force=(o.type==='chaise'?8.5:12)*(1-a.alcool*.3),v=ad(ad(fx(f,force),[0,3.2,0]),[a.vx,0,a.vz]);
+  const force=(o.type==='chaise'?6.5:9)*(.6+.55*p)*(1-a.alcool*.3),v=ad(ad(fx(f,force),[0,3.2,0]),[a.vx,0,a.vz]);
   a.tenu=-1;o.tenu=-1;o.lanceur=i;o.lanceT=t;
   for(const p of o.P){p.vx=v[0];p.vy=v[1];p.vz=v[2];}
   const m=a.P[8];m.vx+=f[0]*4;m.vz+=f[2]*4;a.recharge=.5;
@@ -544,9 +590,9 @@ function evBagarre(de,m,hote){
     /* c'est la victime qui encaisse : l'impulsion part dans la zone touchée */
     const S=souplesse(a),imp=m.i;
     if(m.z==='t'){P[4].vx+=imp[0]*1.4;P[4].vy+=imp[1]*1.4;P[4].vz+=imp[2]*1.4;}
+    const kb=m.z==='b'?.9:.45;P[0].vx+=imp[0]*kb;P[0].vy+=imp[1]*.3;P[0].vz+=imp[2]*kb;  /* le bassin encaisse : il peut sortir de l'appui */
     for(const k of TRONC){P[k].vx+=imp[0]*.55;P[k].vy+=imp[1]*.3;P[k].vz+=imp[2]*.55;}
     if(a.mode==='debout'&&m.f>(m.z==='t'?S.seuil*.92:S.seuil)){tomber(a,fx(imp,.45));evenement({e:'ko',q:m.q,par:m.de});}
-    else if(a.mode==='debout'){a.x+=imp[0]*.04;a.z+=imp[2]*.04;}
   }else if(m.e==='ko'){
     const a=bg.j[m.q],b=bg.j[m.par];
     if(a)crier(a.P[4].x,-a.P[4].z,'K.O. !');
@@ -563,21 +609,22 @@ function iaBagarre(i,a,dt){
   const [cible,dc]=proche(bg.j.filter((b,k)=>b&&k!==i&&b.mode!=='ko'),b=>Math.hypot(b.x-a.x,b.z-a.z));
   let but=null;
   if(tenu&&tenu.type==='chaise'){
-    if(cible){but=[cible.x,cible.z];if(dc<5.5&&ia.coup<=0){a.capVise=Math.atan2(cible.x-a.x,cible.z-a.z);a.vise=.3;a.cap=a.capVise;frapper(i,a);ia.coup=1;}}
+    if(cible){but=[cible.x,cible.z];if(dc<5.5&&ia.coup<=0){a.capVise=Math.atan2(cible.x-a.x,cible.z-a.z);a.vise=.3;a.cap=a.capVise;commencerCharge(i,a,.2+Math.random()*.6);ia.coup=1.4;}}
   }else if(tenu&&tenu.type==='quille'&&tenu.vide){
-    if(cible&&dc<6&&ia.coup<=0){a.cap=Math.atan2(cible.x-a.x,cible.z-a.z);frapper(i,a);ia.coup=1;}else if(!cible)lacher(a,null);
+    if(cible&&dc<6&&ia.coup<=0){a.cap=Math.atan2(cible.x-a.x,cible.z-a.z);commencerCharge(i,a,.1+Math.random()*.4);ia.coup=1.2;}else if(!cible)lacher(a,null);
   }else if(!tenu){
     const soif=a.energie<48&&a.alcool<.8;
     const [q,dq]=proche(bg.o.filter(o=>o.type==='quille'&&!o.vide&&o.tenu<0),o=>Math.hypot(o.P[0].x-a.x,o.P[0].z-a.z));
     const [ch,dch]=proche(bg.o.filter(o=>o.type==='chaise'&&o.tenu<0),o=>Math.hypot(o.P[0].x-a.x,o.P[0].z-a.z));
-    if(soif&&q){but=[q.P[0].x,q.P[0].z];if(dq<.95){a.cap=Math.atan2(q.P[0].x-a.x,q.P[0].z-a.z);prendre(i,a);}}
-    else if(ch&&dch<3.5&&(ia.envie??(ia.envie=Math.random()<.35))){but=[ch.P[0].x,ch.P[0].z];if(dch<.9){a.cap=Math.atan2(ch.P[0].x-a.x,ch.P[0].z-a.z);prendre(i,a);ia.envie=null;}}
+    if(soif&&q){but=[q.P[0].x,q.P[0].z];if(dq<1.25){a.cap=Math.atan2(q.P[0].x-a.x,q.P[0].z-a.z);prendre(i,a);}}
+    else if(ch&&dch<3.5&&(ia.envie??(ia.envie=Math.random()<.35))){but=[ch.P[0].x,ch.P[0].z];if(dch<1.2){a.cap=Math.atan2(ch.P[0].x-a.x,ch.P[0].z-a.z);prendre(i,a);ia.envie=null;}}
     else if(cible){but=[cible.x,cible.z];
-      if(dc<1.25&&ia.coup<=0){a.capVise=Math.atan2(cible.x-a.x,cible.z-a.z);a.vise=.2;frapper(i,a);ia.coup=.45+Math.random()*.6;}}
+      if(dc<1.75&&ia.coup<=0&&!a.charge){a.capVise=Math.atan2(cible.x-a.x,cible.z-a.z);a.vise=.2;
+        if(Math.random()<.4)commencerCharge(i,a,.25+Math.random()*.7);else frapper(i,a,1);ia.coup=.5+Math.random()*.7;}}
   }
   if(!but)return {d:[0,0]};
   let dx=but[0]-a.x,dz=but[1]-a.z;const l=Math.hypot(dx,dz);
-  if(l<.9&&!(tenu&&tenu.type==='chaise'))return {d:[0,0]};
+  if(l<1.2&&!(tenu&&tenu.type==='chaise'))return {d:[0,0]};
   /* bloqué contre un meuble ? on contourne un moment */
   if(Math.hypot(a.vx,a.vz)<.4&&l>1.5)ia.fige+=dt;else ia.fige=Math.max(0,ia.fige-dt);
   if(ia.fige>.6){ia.contourne=1.2;ia.fige=0;ia.sens=Math.random()<.5?-1:1;}
@@ -616,20 +663,21 @@ function suivreObjets(dt){
 JEUX.bagarre={
   nom:'Bagarre',role:null,
   resume:'Des bonshommes à tête de boule de bowling dans un bar de papier. Bois des quilles pour garder de l’énergie, mais plus tu bois, plus ton corps devient mou. Mets les autres K.O. à coups de poing et de chaises.',
-  aide:{tous:'Flèches : marcher ; souris : regarder ; clic : coup de poing (ou lancer ce que tu tiens) ; clic droit : attraper une chaise ou une quille (une quille pleine se boit toute seule).'},
+  aide:{tous:'Flèches : marcher ; souris : regarder ; clic : coup de poing ou lancer — garde le clic enfoncé pour armer, plus tu attends, plus ça part fort ; clic droit : attraper une chaise ou une quille (une quille pleine se boit toute seule).'},
   lumiere:{c:[0,0,0],o:[-14,14,-14,14,2,80]},
   sol:(x,z)=>0,
   decor:decorBagarre,lots:lotsBagarre,demarrer:demarrerBagarre,
   simuler(dt){simulerBagarre(dt);suivreObjets(dt);},
   ev:evBagarre,
-  clic(b){const i=moiBG(),a=bg.j[i];if(etat!=='jeu'||!a)return;if(b===0)frapper(i,a);else if(b===2)prendre(i,a);},
+  clic(b){const i=moiBG(),a=bg.j[i];if(etat!=='jeu'||!a)return;if(b===0)commencerCharge(i,a);else if(b===2)prendre(i,a);},
+  relache(b){const i=moiBG(),a=bg.j[i];if(b===0&&a)lacherCharge(i,a);},
   souris(dx,dy){bg.lacet-=dx*.0026;bg.tangage=borne(bg.tangage+dy*.002,-.1,1.1);},
   touche(code){},
   camera(v,asp){
     const a=bg.j[moiBG()];
     if(!a){const g=horloge*.12;return {oeil:[Math.sin(g)*12,10,Math.cos(g)*12],cible:[0,0,0],fov:55*RAD};}
-    const T=repereTronc(a),f=devantDe(bg.lacet),c=Math.cos(bg.tangage),s=Math.sin(bg.tangage),loin=5;
-    const centre=[a.P[0].x,Math.max(1.1,T.C[1]+.5),a.P[0].z];
+    const T=repereTronc(a),f=devantDe(bg.lacet),c=Math.cos(bg.tangage),s=Math.sin(bg.tangage),loin=7.2;
+    const centre=[a.P[0].x,Math.max(1.3,T.C[1]+.6),a.P[0].z];
     bg.cam=bg.cam?bg.cam.map((x,k)=>x+(centre[k]-x)*.12):centre;
     const o=bg.cam;
     return {oeil:[o[0]-f[0]*loin*c,o[1]+.4+loin*s,o[2]-f[1]*loin*c],cible:[o[0]+f[0]*2,o[1]-.1,o[2]+f[1]*2],
@@ -699,44 +747,48 @@ function dessinerBonhomme_(L,i,a,dt){
   if(a.alcool>.3)for(const c of [-1,1]){const p=surTete(c*.3,-.12,.36);ajouter(L.bgTrous,M.trs(p[0],p[1],p[2],.09,.05,.04),[.95,.4,.45],4);}  /* les joues roses */
   /* au tapis : des étoiles qui tournent */
   if(a.mode==='ko')for(let k=0;k<4;k++){const g=horloge*4+k*Math.PI/2,p=ad(Hd,[Math.cos(g)*.55,.55+Math.sin(g*2)*.05,Math.sin(g)*.55]);ajouter(L.bgTrous,M.trs(p[0],p[1],p[2],.06,.06,.06),[.98,.85,.1],4);}
-  /* bras courts : épaule, coude, main */
+  /* les hanches : une troisième boule de bowling */
+  const mB=repere(pos(P[0]),T.r,T.u,T.f,[R_BASSIN,R_BASSIN,R_BASSIN]);
+  ajouter(L.bgBoule,mB,col,3);ajouter(L.bgBouleC,mB,C_NOIR,7,.012);
+  /* les grands bras : épaule, coude, main */
   for(const [e,c_,m] of [[1,5,6],[2,7,8]]){
-    ajouter(L.bgBras,segment(pos(P[e]),pos(P[c_]),.05),blanc,0);
-    ajouter(L.bgBras,segment(pos(P[c_]),pos(P[m]),.05),blanc,0);
+    ajouter(L.bgBras,segment(pos(P[e]),pos(P[c_]),.065),blanc,0);
+    ajouter(L.bgBras,segment(pos(P[c_]),pos(P[m]),.06),blanc,0);
     dessinerMain(L,a,P,m,c_,T,m===8?1:-1);
   }
-  /* jambes minuscules et pieds énormes */
-  for(const k of [9,10]){
-    const pd=pos(P[k]);ajouter(L.bgBras,segment(pos(P[0]),pd,.045),blanc,0);
-    let fw=a.mode==='ko'?norm(sb(pd,pos(P[0]))):[Math.sin(a.cap),0,Math.cos(a.cap)];
-    if(a.mode==='ko'){fw=norm(pv(fw,T.r));if(!isFinite(fw[0]))fw=[0,0,1];}
-    const up=a.mode==='ko'?norm(sb(pos(P[0]),pd)):[0,1,0];let rt=norm(pv(up,fw));fw=pv(rt,up);
-    boiteBg(L,repere(ad(pd,fx(fw,.1)),rt,up,fw,[.3,.16,.56]),blanc);
+  /* jambes en deux segments (cuisse, tibia) et pieds énormes */
+  for(const [k,g,c] of [[9,11,-1],[10,12,1]]){
+    const pd=pos(P[k]),gn=pos(P[g]),hanche=ad(pos(P[0]),fx(T.r,c*.15));
+    ajouter(L.bgBras,segment(hanche,gn,.075),blanc,0);ajouter(L.bgBras,segment(gn,pd,.065),blanc,0);
+    const genou=M.trs(gn[0],gn[1],gn[2],.085,.085,.085);ajouter(L.bgBoule,genou,blanc,0);
+    let fw=a.mode==='ko'?norm(pv(norm(sb(gn,pd)),T.r)):[Math.sin(a.cap),0,Math.cos(a.cap)];if(!isFinite(fw[0]))fw=[0,0,1];
+    const up=a.mode==='ko'?norm(sb(gn,pd)):[0,1,0];let rt=norm(pv(up,fw));fw=pv(rt,up);
+    boiteBg(L,repere(ad(ad(pd,fx(fw,.14)),fx(up,-.02)),rt,up,fw,[.36,.18,.66]),blanc);
   }
 }
-/* une grosse main : une paume et des doigts en parallélépipèdes */
+/* une énorme main : une paume et des doigts en parallélépipèdes */
 function dessinerMain(L,a,P,m,c_,T,c){
   const pm=pos(P[m]),d=norm(sb(pm,pos(P[c_])));
   let rt=norm(sb(T.u,fx(d,ps(T.u,d))));if(!isFinite(rt[0]))rt=T.u;
   const n=pv(d,rt),blanc=[.965,.958,.945];
-  const poing=a.coup&&a.coup.c===c&&a.coup.t<.25,serre=a.tenu>=0&&c>0?.6:poing?1:.15;
-  boiteBg(L,repere(pm,n,rt,d,[.1,.26,.22]),blanc);
+  const poing=a.coup&&a.coup.c===c&&a.coup.t<.3||a.charge&&a.charge.c===c,serre=a.tenu>=0&&c>0?.6:poing?1:.15;
+  boiteBg(L,repere(pm,n,rt,d,[.2,.46,.4]),blanc);
   for(let k=0;k<4;k++){
-    const y=-.09+k*.06,base=ad(ad(pm,fx(rt,y)),fx(d,.11));
+    const y=-.165+k*.11,base=ad(ad(pm,fx(rt,y)),fx(d,.2));
     const dir=norm(ad(fx(d,1-serre),fx(n,-serre*c)));
-    boiteBg(L,repere(ad(base,fx(dir,.07)),pv(rt,dir),rt,dir,[.07,.05,.16]),blanc);
+    boiteBg(L,repere(ad(base,fx(dir,.12)),pv(rt,dir),rt,dir,[.13,.095,.28]),blanc);
   }
-  const pouce=ad(ad(pm,fx(rt,.14)),fx(d,.02)),dp=norm(ad(d,fx(rt,.8)));
-  boiteBg(L,repere(ad(pouce,fx(dp,.05)),pv(rt,dp),rt,dp,[.07,.06,.13]),blanc);
+  const pouce=ad(ad(pm,fx(rt,.26)),fx(d,.03)),dp=norm(ad(d,fx(rt,.8)));
+  boiteBg(L,repere(ad(pouce,fx(dp,.09)),pv(rt,dp),rt,dp,[.13,.11,.24]),blanc);
 }
 function dessinerObjet(L,o){
   const R=repereObjet(o),blanc=[.965,.958,.945];
   if(o.type==='quille'){
-    const base=repere(ad(R.o,fx(R.u,-.08)),R.r,R.u,R.f,[1.7,1.7,1.7]),m=M.mul(base,M.tr(0,H_QUILLE/2,0));
+    const base=repere(ad(R.o,fx(R.u,-.08)),R.r,R.u,R.f,[QS,QS,QS]),m=M.mul(base,M.tr(0,H_QUILLE/2,0));
     ajouter(L.quilles,m,o.vide?[.82,.81,.79]:[.985,.982,.975],2,o.vide?0:2);ajouter(L.contours,m,C_NOIR,7,.0095);
     return;
   }
-  const S=(x,y,z,sx,sy,sz)=>boiteBg(L,M.mul(repere(R.o,R.r,R.u,R.f),M.trs(x,y,z,sx,sy,sz)),blanc);
+  const S=(x,y,z,sx,sy,sz)=>boiteBg(L,M.mul(repere(R.o,R.r,R.u,R.f,[CH,CH,CH]),M.trs(x,y,z,sx,sy,sz)),blanc);
   S(0,.47,0,.56,.06,.56);  /* l'assise */
   for(const [x,z] of [[-.24,.24],[.24,.24],[-.24,-.24],[.24,-.24]])S(x,.23,z,.05,.46,.05);
   for(const x of [-.24,.24])S(x,.75,-.24,.05,.5,.05);

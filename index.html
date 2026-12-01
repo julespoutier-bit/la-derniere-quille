@@ -2304,6 +2304,8 @@ function boutonsTactiles(){  /* les boutons changent selon le jeu et le rôle */
   $('joy').hidden=jeu==='bowling'&&jeLance();$('tpause').hidden=!!ligne&&!ligne.hote;
 }
 $('tboutons').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();actionTactile(b.dataset.a);boutonsTactiles();});
+/* relâcher le bouton : pour les gestes qu'on arme (le coup de la bagarre) */
+for(const ev of ['pointerup','pointercancel','pointerleave'])$('tboutons').addEventListener(ev,e=>{const b=e.target.closest('button');if(b&&b.dataset.a==='lasso'&&etat==='jeu'&&JEUX[jeu].relache)JEUX[jeu].relache(0);});
 $('tpause').addEventListener('pointerdown',e=>{e.preventDefault();if(etat==='jeu'&&(!ligne||ligne.hote))pauseHote(!enPause);});
 /* le joystick : il appuie sur les flèches, en huit directions */
 function joystick(e){
@@ -2346,6 +2348,7 @@ cv.addEventListener('pointerdown',e=>{
   if(e.button===2&&jeLance()&&etat==='jeu'){enCloche=!enCloche;souris=[e.clientX,e.clientY];viser();majModeTir();bip(enCloche?520:300,.12,'triangle',.1,1.5);return;}
   if(e.button!==0)return;souris=[e.clientX,e.clientY];viser();tirer();
 });
+cv.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'&&jeu!=='bowling'&&etat==='jeu'&&JEUX[jeu].relache)JEUX[jeu].relache(e.button);});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if(e.metaKey||e.target.tagName==='INPUT')return;  /* laisse taper le pseudo */
