@@ -20,7 +20,7 @@ const BF={pret:false,attente:false,R:null,M:null,monde:null,h:[],lacet:Math.PI,t
 const moiBF=()=>ligne?ligne.moi:0;
 
 /* ---------- réglages propres au jeu (en plus de ceux du moteur) ---------- */
-const EXTRA={piedsPilotes:1,piedLevee:.12,piedLisse:1,piedSuivi:6,piedRaideur:40,piedForceMax:500,piedVitesseMax:6,piedRaideurRot:3,massueImpulsion:24,massueVitesseMin:3,massueLancer:0,massueRecharge:.35};
+const EXTRA={piedsPilotes:1,piedLevee:.13,piedLisse:1,ecartPieds:.11,piedAvant:.05,pasSeuil:.09,pasDuree:.26,pasDureeMin:.13,pasLongMax:.42,pasAvance:.55,laisse:.45,bassinHaut:.97,bassinMax:3,walkSpeed:2.85,massueImpulsion:70,massueEtourdit:.6,chocRetour:.35,massueVitesseMin:3,massueLancer:0,massueRecharge:.35};
 /* les deux profils : chaque clé est interpolée selon l'état (0 = contrôlé, 1 = étourdi).
    « Lg.neck.f » désigne une articulation du moteur (f : raideur en Hz, z : amortissement, max : couple max) */
 const CLES_PROFIL=[
@@ -29,8 +29,9 @@ const CLES_PROFIL=[
   ['legStrength',.2,1.5,.01,'force des jambes'],['legWobble',0,1,.01,'tension des jambes qui varie'],['buckleRate',0,3,.01,'genoux qui lâchent /s'],
   ['buckleDepth',0,1,.01,'force restante quand le genou lâche'],['inputLag',.02,1.5,.01,'retard des commandes (s)'],
   ['control',0,1.5,.05,'contrôle (0 = pur ragdoll)'],['ctrlUpK',0,6000,50,'buste maintenu droit'],['ctrlVelK',0,20,.5,'suivi de la vitesse voulue'],
-  ['ctrlLift',0,1.5,.05,'aide pour tenir la hauteur'],['assist',0,2,.01,'aide à l’équilibre'],['trunkK',0,2000,10,'bassin tenu droit (raideur)'],
-  ['trunkD',0,300,5,'bassin tenu droit (amortissement)'],['spineF',.2,6,.05,'colonne : raideur (Hz)'],['spineZ',.05,1.2,.01,'colonne : amortissement'],
+  ['ctrlLift',0,1.5,.05,'aide pour tenir la hauteur'],['assist',0,2,.01,'aide à l’équilibre'],
+  ['bassinK',0,600,1,'HANCHES : ressort vers les pieds (1/s²)'],['bassinD',0,80,.5,'HANCHES : amortissement (1/s)'],['trunkK',0,2000,10,'hanches tenues droites (raideur)'],
+  ['trunkD',0,300,5,'hanches tenues droites (amortissement)'],['spineF',.2,6,.05,'colonne : raideur (Hz)'],['spineZ',.05,1.2,.01,'colonne : amortissement'],
   ['spineBrace',1,4,.05,'colonne : gainage pendant un coup'],['spineSway',0,.6,.01,'buste vers la jambe d’appui'],
   ['headLevel',0,1.5,.01,'tête gardée droite'],['armSwing',0,1.2,.01,'balancier des bras'],['kdCap',.1,1.5,.01,'plafond d’amortissement'],
   ['Lg.neck.f',.1,6,.05,'cou : raideur (Hz)'],['Lg.neck.z',.05,1.5,.01,'cou : amortissement'],['Lg.neck.max',1,200,1,'cou : couple max'],
@@ -41,7 +42,7 @@ const CLES_PROFIL=[
   ['fallTilt',15,90,1,'inclinaison avant de tomber (°)'],['getupFailChance',0,1,.01,'relevé raté'],['fallenMinTime',.3,6,.1,'temps au sol (s)']
 ];
 const ETOURDI={drunk:1.2,leanNoise:.35,headingNoise:1.3,stepNoise:.2,staggerRate:1.2,staggerForce:2.2,legStrength:.7,legWobble:.7,buckleRate:1.2,
-  buckleDepth:.3,inputLag:.6,control:.5,ctrlUpK:900,ctrlVelK:4,ctrlLift:.7,assist:.7,trunkK:400,trunkD:40,spineF:.8,spineZ:.4,spineBrace:1.4,spineSway:.35,
+  buckleDepth:.3,inputLag:.6,control:.5,bassinK:18,bassinD:5,ctrlUpK:900,ctrlVelK:4,ctrlLift:.7,assist:.7,trunkK:400,trunkD:40,spineF:.8,spineZ:.4,spineBrace:1.4,spineSway:.35,
   headLevel:.2,armSwing:.8,kdCap:.9,'Lg.neck.f':.5,'Lg.neck.z':.3,'Lg.neck.max':20,'Lg.spine.f':1.2,'Lg.spine.z':.5,'Lg.spine.max':200,
   'Lg.shoulder.f':.4,'Lg.shoulder.z':.4,'Lg.shoulder.max':30,'Lg.elbow.f':.4,'Lg.elbow.z':.4,'Lg.elbow.max':15,'Lg.hip.f':4,'Lg.knee.f':4,
   fallTilt:45,getupFailChance:.5,fallenMinTime:2.5};
@@ -50,7 +51,7 @@ const lireCle=k=>{const {F,Lg}=BF.M;if(k.startsWith('Lg.')){const [,a,b]=k.split
 const ecrireCle=(k,v)=>{const {F,Lg}=BF.M;if(k.startsWith('Lg.')){const [,a,b]=k.split('.');Lg[a][b]=v;}else F[k]=v;};
 function profilsParDefaut(){
   PROFILS.controle={};for(const [k] of CLES_PROFIL)PROFILS.controle[k]=lireCle(k);
-  Object.assign(PROFILS.controle,{drunk:0,leanNoise:.05,headingNoise:.1,stepNoise:.02,staggerRate:0,staggerForce:.5,legWobble:.1,buckleRate:0,inputLag:.1});
+  Object.assign(PROFILS.controle,{bassinK:160,bassinD:22,drunk:0,leanNoise:.05,headingNoise:.1,stepNoise:.02,staggerRate:0,staggerForce:.5,legWobble:.1,buckleRate:0,inputLag:.1});
   PROFILS.etourdi={...PROFILS.controle,...ETOURDI};
 }
 /* l'état d'un personnage : on écrit les valeurs interpolées dans le moteur juste avant qu'il fasse son pas */
@@ -111,10 +112,17 @@ function installerRetouches(){
   _S.prototype.step=function(dt){
     appliquerEtat(this.etat??BF.etat);
     this.energy=F.energyMax;this.hp=F.hpMax;this.drunkExtra=0;this.ko=false;
-    pasOrigine.call(this,dt);
-    piedsPilotes(this,dt);
+    const pilote=pantin(this,dt),gc=F.gaitClock;
+    if(pilote)F.gaitClock=0;  /* la marche est la nôtre : le moteur ne lance plus de pas */
+    pasOrigine.call(this,dt);F.gaitClock=gc;
+    if(pilote)for(const l of this.legs){l.swing=null;}
+    this.transfer=null;
   };
   /* une quille tenue sert de massue : on la tient par le manche, dans l'axe de l'avant-bras, et on ne la lance pas */
+  const renaitre=_S.prototype.respawn;
+  _S.prototype.respawn=function(A){libererPieds(this);return renaitre.call(this,A);};
+  const pasDeMoteur=_S.prototype.startSwing;
+  _S.prototype.startSwing=function(l){if(this.pilote)return;return pasDeMoteur.call(this,l);};
   const prendreOrigine=zS.prototype.grab;
   zS.prototype.grab=function(A,I){
     prendreOrigine.call(this,A,I);
@@ -125,8 +133,8 @@ function installerRetouches(){
     const qq={x:q.w*ret.x+q.x*ret.w+q.y*ret.z-q.z*ret.y,y:q.w*ret.y-q.x*ret.z+q.y*ret.w+q.z*ret.x,
       z:q.w*ret.z+q.x*ret.y-q.y*ret.x+q.z*ret.w,w:q.w*ret.w-q.x*ret.x-q.y*ret.y-q.z*ret.z};
     I.rb.setRotation(qq,true);
-    const p=M.pt(matRB(pm,q),[0,-.21-QUILLE_H/2+.06,0]);I.rb.setTranslation({x:p[0],y:p[1],z:p[2]},true);
-    bras.hold.joint=this.world.createImpulseJoint(R.JointData.fixed({x:0,y:-.21,z:0},ret,{x:0,y:-QUILLE_H/2+.06,z:0},{x:0,y:0,z:0,w:1}),main,I.rb,true);
+    const p=M.pt(matRB(pm,q),[0,-.21-QUILLE_H/2+.12,0]);I.rb.setTranslation({x:p[0],y:p[1],z:p[2]},true);
+    bras.hold.joint=this.world.createImpulseJoint(R.JointData.fixed({x:0,y:-.21,z:0},ret,{x:0,y:-QUILLE_H/2+.12,z:0},{x:0,y:0,z:0,w:1}),main,I.rb,true);
     bras.hold.joint.setContactsEnabled(false);
   };
   const objetsOrigine=zS.prototype.handleObjects;
@@ -136,41 +144,57 @@ function installerRetouches(){
     return objetsOrigine.call(this,A);
   };
 }
-/* LES PIEDS PILOTÉS : chaque pied est un moteur. En appui, il est cloué là où il s'est posé ; en l'air, il suit la
-   trajectoire du pas prévue par le moteur. Un asservissement puissant (mais borné) le tire sur sa cible : le pied obéit,
-   et tout le reste (jambes, bassin, buste, bras, tête) suit par la physique. */
+/* LE PANTIN : les pieds sont pilotés exactement (corps cinématiques, rien ne les dévie) par une marche procédurale qui
+   suit une « racine » mue par les commandes. Les hanches sont tirées vers la racine par un ressort, puis le buste, la tête
+   et les bras suivent par les articulations du moteur. Toutes ces raideurs passent du profil contrôlé au profil étourdi. */
 const PIED_H=.035;
-function piedsPilotes(h,dt){
-  const {F}=BF.M,actif=F.piedsPilotes>0&&h.state==='debout';
-  for(const l of h.legs){
-    const rb=l.foot.rb;
-    if(!actif){l.ancre=null;l.swingVu=null;continue;}
-    const sol=(h.groundY??0)+PIED_H,pr=rb.translation();
-    let p;
-    if(l.swing){
-      const s=borne(l.swing.t/Math.max(.05,l.swing.T),0,1),e=F.piedLisse?s*s*(3-2*s):s,d=l.swing.start,c0=l.swing.target||d;
-      if(l.swing!==l.swingVu){l.swingVu=l.swing;l.cible={x:c0.x,z:c0.z};}
-      l.cible.x+=(c0.x-l.cible.x)*Math.min(1,dt*F.piedSuivi);l.cible.z+=(c0.z-l.cible.z)*Math.min(1,dt*F.piedSuivi);
-      const c=l.cible;
-      p={x:d.x+(c.x-d.x)*e,y:sol+F.piedLevee*Math.sin(Math.PI*Math.min(s,.85)/.85),z:d.z+(c.z-d.z)*e};
-      l.ancre=null;
-    }else{
-      if(!l.ancre)l.ancre={x:pr.x,z:pr.z};  /* il vient de se poser : il ne bouge plus */
-      p={x:l.ancre.x,y:sol,z:l.ancre.z};
-    }
-    /* asservissement : vitesse voulue vers la cible, impulsion bornée */
-    const v=rb.linvel(),m=l.foot.mass,k=F.piedRaideur,vm=F.piedVitesseMax;
-    let vd={x:(p.x-pr.x)*k,y:(p.y-pr.y)*k,z:(p.z-pr.z)*k};const nv=Math.hypot(vd.x,vd.y,vd.z);if(nv>vm){vd={x:vd.x*vm/nv,y:vd.y*vm/nv,z:vd.z*vm/nv};}
-    let J={x:(vd.x-v.x)*m,y:(vd.y-v.y)*m,z:(vd.z-v.z)*m};const nj=Math.hypot(J.x,J.y,J.z),jm=F.piedForceMax*dt;
-    if(nj>jm){J={x:J.x*jm/nj,y:J.y*jm/nj,z:J.z*jm/nj};}
-    if(!l.swing&&J.y>0)J.y=0;  /* en appui, il ne tire pas vers le haut : il tient au sol */
-    rb.applyImpulse(J,true);
-    /* le pied s'oriente dans le cap */
-    const q=rb.rotation(),cap={x:0,y:Math.sin(h.heading/2),z:0,w:Math.cos(h.heading/2)},w_=rb.angvel();
-    const dq={x:cap.w*-q.x+cap.x*q.w+cap.y*-q.z-cap.z*-q.y,y:cap.w*-q.y-cap.x*-q.z+cap.y*q.w+cap.z*-q.x,z:cap.w*-q.z+cap.x*-q.y-cap.y*-q.x+cap.z*q.w,w:cap.w*q.w-cap.x*-q.x-cap.y*-q.y-cap.z*-q.z};
-    const sg=dq.w<0?-1:1,ka=F.piedRaideurRot*m*.02;
-    rb.applyTorqueImpulse({x:(dq.x*sg*2*ka-w_.x*m*.004)*1,y:(dq.y*sg*2*ka-w_.y*m*.004),z:(dq.z*sg*2*ka-w_.z*m*.004)},true);
+const qLacet=a=>({x:0,y:Math.sin(a/2),z:0,w:Math.cos(a/2)});
+function libererPieds(h){
+  if(!h.pilote)return;h.pilote=null;
+  for(const l of h.legs){const rb=l.foot.rb;rb.setBodyType(BF.R.RigidBodyType.Dynamic,true);const v=l.vk||{x:0,y:0,z:0};rb.setLinvel(v,true);l.pas=null;}
+}
+function pantin(h,dt){
+  const {F}=BF.M,R=BF.R;
+  const actif=F.piedsPilotes>0&&h.state==='debout'&&!(h.jumpT>0)&&!h.seat;
+  if(!actif){libererPieds(h);return false;}
+  const tr=h.parts.trunk.rb,pt=tr.translation(),hd=h.heading,c=Math.cos(hd),sn=Math.sin(hd);
+  if(!h.pilote){  /* on prend la main : la racine sous le bassin, les pieds là où ils sont */
+    h.pilote={x:pt.x,z:pt.z,dernier:-1};
+    for(const l of h.legs){const p=l.foot.rb.translation();l.pose={x:p.x,z:p.z};l.pas=null;l.rot=l.foot.rb.rotation();l.vk={x:0,y:0,z:0};
+      l.foot.rb.setBodyType(R.RigidBodyType.KinematicPositionBased,true);}
   }
+  const P=h.pilote,v=h.vDes||{x:0,z:0},sp=Math.hypot(v.x,v.z);
+  /* la racine avance avec les commandes, reste dans l'arène, et ne s'éloigne pas trop du corps */
+  P.x+=v.x*dt;P.z+=v.z*dt;
+  const lim=(BF.M.eC.half||7.5)-.35;P.x=borne(P.x,-lim,lim);P.z=borne(P.z,-lim,lim);
+  {const dx=P.x-pt.x,dz=P.z-pt.z,d=Math.hypot(dx,dz);if(d>F.laisse){P.x=pt.x+dx*F.laisse/d;P.z=pt.z+dz*F.laisse/d;}}
+  /* la marche */
+  const T=borne(F.pasLongMax/(2*Math.max(sp,.01)),F.pasDureeMin,F.pasDuree);
+  const ideal=l=>{const ox=l.s*F.ecartPieds,oz=F.piedAvant;return {x:P.x+ox*c+oz*sn+v.x*T*F.pasAvance,z:P.z-ox*sn+oz*c+v.z*T*F.pasAvance};};
+  if(!h.legs.some(l=>l.pas)){
+    let pire=null,e0=F.pasSeuil;
+    h.legs.forEach((l,i)=>{const q=ideal(l);let e=Math.hypot(q.x-l.pose.x,q.z-l.pose.z);if(i===P.dernier)e*=.7;if(e>e0){e0=e;pire=l;}});
+    if(pire)pire.pas={t:0,T,d:{...pire.pose}};
+  }
+  const sol=PIED_H;
+  for(const l of h.legs){
+    const rb=l.foot.rb,av=rb.translation();let p,rot;
+    if(l.pas){
+      const P2=l.pas;P2.t+=dt;const u=borne(P2.t/P2.T,0,1),e=F.piedLisse?u*u*(3-2*u):u,q=ideal(l);
+      p={x:P2.d.x+(q.x-P2.d.x)*e,y:sol+F.piedLevee*Math.sin(Math.PI*u),z:P2.d.z+(q.z-P2.d.z)*e};
+      if(u>=1){l.pose={x:p.x,z:p.z};l.pas=null;P.dernier=h.legs.indexOf(l);}
+      l.rot=nlerpQ(l.rot,qLacet(hd),Math.min(1,dt*14));
+    }else p={x:l.pose.x,y:sol,z:l.pose.z};
+    l.vk={x:(p.x-av.x)/dt,y:(p.y-av.y)/dt,z:(p.z-av.z)/dt};
+    rb.setNextKinematicTranslation(p);rb.setNextKinematicRotation(l.rot);
+  }
+  /* les hanches suivent la racine : un ressort dont la raideur dépend de l'état */
+  const m=h.mass+(h.heldMass?h.heldMass():0),vt=tr.linvel(),k=F.bassinK,dd=F.bassinD;
+  const cible={x:P.x,y:F.bassinHaut-F.crouch*.5,z:P.z};
+  let J={x:(k*(cible.x-pt.x)+dd*(v.x-vt.x))*m*dt,y:(k*(cible.y-pt.y)-dd*vt.y)*m*dt*.5,z:(k*(cible.z-pt.z)+dd*(v.z-vt.z))*m*dt};
+  const nj=Math.hypot(J.x,J.y,J.z),jm=F.bassinMax*m*9.81*dt;if(nj>jm){J.x*=jm/nj;J.y*=jm/nj;J.z*=jm/nj;}
+  tr.applyImpulse(J,true);
+  return true;
 }
 function nlerpQ(a,b,k){const s=a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w,g=s<0?-1:1;
   const r=[a.x+(b.x*g-a.x)*k,a.y+(b.y*g-a.y)*k,a.z+(b.z*g-a.z)*k,a.w+(b.w*g-a.w)*k],l=Math.hypot(...r)||1;return {x:r[0]/l,y:r[1]/l,z:r[2]/l,w:r[3]/l};}
@@ -179,7 +203,7 @@ function nlerpQ(a,b,k){const s=a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w,g=s<0?-1:1;
 const PLACES=[[0,-2.5,0],[0,2.5,Math.PI],[-2.5,0,Math.PI/2],[2.5,0,-Math.PI/2],[-2.5,-2.5,.8],[2.5,2.5,-2.3],[-2.5,2.5,2.3],[2.5,-2.5,-.8],[0,0,0]];
 const COULEURS_BF=[0xd8231c,0x1e1e22,0x2f4fb0,0xe08a1a,0x2a8a44,0x8a2a8a,0x8a8070,0x6a4a2a,0xe86a8a];
 const hexRGB=h=>[(h>>16&255)/255,(h>>8&255)/255,(h&255)/255];
-const QUILLE_H=.42,QUILLE_R=.065;
+const QUILLE_H=.95,QUILLE_R=.15;
 function construireMonde(){
   const {zS,Kk,eC}=BF.M,R=BF.R,Rg=BF.reg;
   BF.etat=Rg.etat;
@@ -194,7 +218,7 @@ function construireMonde(){
   const alea=Kk((ligne?ligne.graine:7)*31+5),A=eC.half-.8;
   for(let n=0;n<Rg.quilles;n++){
     let x=0,z=0;for(let k=0;k<30;k++){x=(alea()*2-1)*A;z=(alea()*2-1)*A;if(!PLACES.slice(0,ici.length).some(([a,b])=>Math.hypot(a-x,b-z)<1))break;}
-    w.addBody({pos:{x,y:QUILLE_R+.01,z},rotY:alea()*6.28,rotZ:Math.PI/2,mass:1.3,kind:'quille',
+    w.addBody({pos:{x,y:QUILLE_R+.01,z},rotY:alea()*6.28,rotZ:Math.PI/2,mass:1.8,kind:'quille',
       cols:[{shape:'cyl',size:[QUILLE_H/2,QUILLE_R],color:0xffffff}],friction:.7,restitution:.15});
   }
   libererDecor(DECORS.bagarre);fixes=[];decorBF();DECORS.bagarre=fixes;
@@ -236,7 +260,8 @@ function pas60(){
   const w=BF.monde,{Yk}=BF.M,dt=1/60;
   for(const [i,h] of BF.h.entries()){
     if(!h)continue;
-    h.etat=BF.etat;  /* plus tard : un état propre à chacun, selon ce qui lui arrive */
+    h.choc=Math.max(0,(h.choc||0)-BF.M.F.chocRetour/60);  /* un coup de quille sonne un moment */
+    h.etat=Math.min(1,BF.etat+h.choc);  /* plus tard : d'autres facteurs propres à chacun */
     if(i===moiBF())Object.assign(h.input,commandesLocales());
     else if(h.role==='player'){const p=BF.entrees[i];if(p)Object.assign(h.input,entreeDePaquet(p));}
   }
@@ -265,13 +290,19 @@ function coupsDeMassue(){
     const v=o.rb.linvel(),sp=Math.hypot(v.x,v.y,v.z);if(sp<F.massueVitesseMin)continue;
     for(const cible of w.humans){
       if(cible===h)continue;const cle=h.index+'-'+cible.index;if(w.time-(BF.coups[cle]??-9)<F.massueRecharge)continue;
-      let touche=null;
-      for(const p of cible.list){for(const c of p.colliders)for(const oc of o.colliders)w.world.contactPair(oc,c,m=>{if(!touche&&m.numContacts()>0)touche=p;});if(touche)break;}
+      /* la quille tenue ne heurte pas les corps dans le moteur : on teste son axe contre chaque morceau de la cible */
+      const c0=o.rb.translation(),q=o.rb.rotation(),ax={x:2*(q.x*q.y-q.w*q.z),y:1-2*(q.x*q.x+q.z*q.z),z:2*(q.y*q.z+q.w*q.x)},hl=QUILLE_H/2;
+      let touche=null,mieux=1e9;
+      for(const p of cible.list){
+        const t=p.rb.translation(),u=borne((t.x-c0.x)*ax.x+(t.y-c0.y)*ax.y+(t.z-c0.z)*ax.z,-hl,hl);
+        const d=Math.hypot(c0.x+ax.x*u-t.x,c0.y+ax.y*u-t.y,c0.z+ax.z*u-t.z)-(/trunk|chest|head/.test(p.name)?.24:.11)-QUILLE_R;
+        if(d<0&&d<mieux){mieux=d;touche=p;}
+      }
       if(!touche)continue;
       BF.coups[cle]=w.time;
       const J=sp*F.massueImpulsion,d={x:v.x/sp*J,y:Math.max(.1,v.y/sp)*J*.3,z:v.z/sp*J};
       cible.receiveHit(touche.name,d,touche.rb.translation(),0,Math.min(1,sp/12));
-      cible.lastHitBy=h;cible.lastHitT=w.time;
+      cible.lastHitBy=h;cible.lastHitT=w.time;cible.choc=Math.min(1,(cible.choc||0)+F.massueEtourdit*Math.min(1,sp/8));
       bip(110+Math.random()*30,.12,'square',.2,.5);
     }
   }
@@ -450,20 +481,26 @@ function construirePanneau(GUI){
     const f=gui.addFolder(titre);if(p==='etourdi')f.close();
     let sous=null,groupe='';
     for(const [k,a,b,pas,nom] of CLES_PROFIL){
-      const g=k.startsWith('Lg.')||/^(spine|trunk|head|arm|kdCap)/.test(k)?'Haut du corps (raideurs)':/^(fall|getup)/.test(k)?'Chute et relevé':/^(ctrl|control|assist|inputLag)/.test(k)?'Contrôle':'Ivresse, jambes';
+      const g=k.startsWith('Lg.')||/^(bassin|spine|trunk|head|arm|kdCap)/.test(k)?'Haut du corps (raideurs)':/^(fall|getup)/.test(k)?'Chute et relevé':/^(ctrl|control|assist|inputLag)/.test(k)?'Contrôle':'Ivresse, jambes';
       if(g!==groupe){groupe=g;sous=f.addFolder(g);}
       sous.add(PROFILS[p],k,a,b,pas).name(nom);
     }
   }
-  d=gui.addFolder('Pieds pilotés');
-  ajoute(d,'piedsPilotes',0,1,1,'pieds pilotés (0 = pieds physiques)');ajoute(d,'piedLevee',0,.4,.005,'hauteur du pied levé (m)');ajoute(d,'piedLisse',0,1,1,'trajectoire adoucie');ajoute(d,'piedSuivi',0,30,.5,'le pied suit sa cible (1/s)');ajoute(d,'piedRaideur',0,200,1,'raideur du pied sur sa cible (1/s)');ajoute(d,'piedForceMax',0,3000,10,'force max d’un pied (N)');ajoute(d,'piedVitesseMax',.5,20,.1,'vitesse max d’un pied (m/s)');ajoute(d,'piedRaideurRot',0,20,.1,'le pied s’oriente dans le cap');ajoute(d,'crouch',0,.4,.005,'bassin abaissé (m)');
-  ajoute(d,'walkSpeed',.2,4,.05,'vitesse marche');ajoute(d,'turnRate',.3,10,.05,'vitesse de rotation');ajoute(d,'sprintMul',1,4,.05,'sprint (x marche)');
+  d=gui.addFolder('Pieds pilotés (marche)');
+  ajoute(d,'piedsPilotes',0,1,1,'pieds pilotés (0 = pieds du moteur)');ajoute(d,'walkSpeed',.2,6,.05,'vitesse de marche (m/s)');
+  ajoute(d,'ecartPieds',0,.3,.005,'demi-écart des pieds (m)');ajoute(d,'piedAvant',-.1,.2,.005,'pieds posés en avant du bassin (m)');
+  ajoute(d,'pasSeuil',.01,.4,.005,'écart qui déclenche un pas (m)');ajoute(d,'pasDuree',.08,.6,.005,'durée d’un pas lent (s)');
+  ajoute(d,'pasDureeMin',.05,.4,.005,'durée d’un pas rapide (s)');ajoute(d,'pasLongMax',.1,1,.01,'longueur visée d’un pas (m)');
+  ajoute(d,'pasAvance',0,1.5,.01,'pied posé en avance sur le mouvement');ajoute(d,'piedLevee',0,.4,.005,'hauteur du pied levé (m)');ajoute(d,'piedLisse',0,1,1,'trajectoire adoucie');
+  ajoute(d,'laisse',.1,2,.01,'écart max racine ↔ corps (m)');ajoute(d,'bassinHaut',.6,1.2,.005,'hauteur des hanches (m)');ajoute(d,'bassinMax',.5,10,.1,'force max du ressort des hanches (x poids)');
+  ajoute(d,'crouch',0,.4,.005,'bassin abaissé (m)');
+  ajoute(d,'turnRate',.3,10,.05,'vitesse de rotation');ajoute(d,'sprintMul',1,4,.05,'sprint (x marche)');
   ajoute(d,'stepTrigger',.02,.4,.005,'seuil de pas (m)');ajoute(d,'stepGain',.3,2,.01,'longueur des pas');ajoute(d,'swingTime',.1,.8,.01,"durée d'un pas (s)");
   ajoute(d,'stanceWidth',0,.3,.005,'écart des pieds');ajoute(d,'raibertK',0,1.5,.01,'pied posé en avance (Raibert)');ajoute(d,'maxStep',.1,1.2,.01,'pas max (m)');
   ajoute(d,'cadence0',.2,2,.05,'cadence au départ');ajoute(d,'cadenceK',0,1,.01,'cadence selon la vitesse');ajoute(d,'cadenceMax',1,3,.05,'cadence max');
   ajoute(d,'swingFrac0',.1,.8,.01,'part du pas en l’air');ajoute(d,'kneeBend',0,1,.01,'genoux fléchis au repos');ajoute(d,'heightK',200,5e3,50,'raideur verticale');
   d=gui.addFolder('Quille-massue');
-  ajoute(d,'massueImpulsion',0,80,1,'force par m/s de la quille');ajoute(d,'massueVitesseMin',0,10,.1,'vitesse min pour cogner (m/s)');
+  ajoute(d,'massueImpulsion',0,250,1,'force par m/s de la quille');ajoute(d,'massueEtourdit',0,1,.01,'un coup étourdit (ajouté à l’état)');ajoute(d,'chocRetour',0,2,.01,'on se remet du coup (/s)');ajoute(d,'massueVitesseMin',0,10,.1,'vitesse min pour cogner (m/s)');
   ajoute(d,'massueRecharge',0,2,.05,'délai entre deux coups (s)');ajoute(d,'massueLancer',0,1,1,'clic = lancer la quille (0/1)');
   ajoute(d,'grabReachSmall',.3,2,.05,'portée pour ramasser');
   d=gui.addFolder('Baffes');d.close();
