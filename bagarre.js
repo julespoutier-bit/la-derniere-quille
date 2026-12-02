@@ -1,86 +1,204 @@
 'use strict';
 /* ==========================================================================
-   BAGARRE AU SALOON — on reprend tel quel le moteur de « Baffes ivres au
-   saloon » (Rapier : corps rigides, articulations pilotées en PD, marche
-   active, ivresse, muscles, baffes, objets) et on le dessine en papier.
-   L'hôte fait tourner toute la physique ; les autres envoient leurs
-   commandes et reçoivent les positions de chaque morceau de corps.
+   BAGARRE — le moteur de « Baffes ivres au saloon » (Rapier : corps rigides,
+   articulations pilotées en PD, marche active), habillé en cheval de papier
+   debout. Les pieds sont pilotés exactement (corps cinématiques qui suivent
+   le plan de marche) ; tout le reste suit en ragdoll. Une arène carrée, des
+   quilles par terre : on les ramasse (clic droit) et on cogne avec.
+   L'état de chacun glisse entre deux profils de réglages : CONTRÔLÉ et
+   ÉTOURDI (0 → 1). L'hôte simule ; les autres envoient leurs commandes.
    ========================================================================== */
 REGLAGES.bagarre=[
   {c:'duree',n:'Durée de la manche',min:60,max:900,pas:30,d:240,u:'temps'},
-  {c:'ivresse',n:'Ivresse de départ',min:0,max:1,pas:.05,d:.5,u:'×'},
-  {c:'spectateurs',n:'Spectateurs debout',min:0,max:4,pas:1,d:2},
-  {c:'attables',n:'Clients attablés',min:0,max:6,pas:1,d:3},
+  {c:'quilles',n:'Quilles par terre',min:0,max:24,pas:1,d:10},
+  {c:'etat',n:'État (0 contrôlé → 1 étourdi)',min:0,max:1,pas:.05,d:0},
   {c:'botsCognent',n:'Les bots cognent',choix:['non','oui'],d:1}
 ];
 const BF={pret:false,attente:false,R:null,M:null,monde:null,h:[],lacet:Math.PI,tangage:.32,dist:4.2,camD:4.2,camC:null,
-  acc:0,souris:{l:false,r:false,lTap:false,rTap:false},entrees:{},ko:[],bulles:[],nBulle:0,cibles:null,gui:null,
-  guiVisible:false,dernierT:0,koAvant:[],epaule:.45,sens:.0025};
+  acc:0,souris:{l:false,r:false,lTap:false,rTap:false},entrees:{},ko:[],tombe:[],gui:null,guiVisible:false,
+  epaule:.45,sens:.0025,etat:0,coups:{}};
 const moiBF=()=>ligne?ligne.moi:0;
 
-/* ---------- chargement du moteur (4 Mo : on le lance en avance) ---------- */
+/* ---------- réglages propres au jeu (en plus de ceux du moteur) ---------- */
+const EXTRA={piedsPilotes:1,piedLevee:.12,piedLisse:1,piedSuivi:6,piedRaideur:40,piedForceMax:500,piedVitesseMax:6,piedRaideurRot:3,massueImpulsion:24,massueVitesseMin:3,massueLancer:0,massueRecharge:.35};
+/* les deux profils : chaque clé est interpolée selon l'état (0 = contrôlé, 1 = étourdi).
+   « Lg.neck.f » désigne une articulation du moteur (f : raideur en Hz, z : amortissement, max : couple max) */
+const CLES_PROFIL=[
+  ['drunk',0,1.5,.01,'ivresse (bruit général)'],['leanNoise',0,.6,.01,'inclinaison parasite'],['headingNoise',0,2,.01,'déviation de direction'],
+  ['stepNoise',0,.4,.005,'pieds mal placés (m)'],['staggerRate',0,2,.01,'titubements /s'],['staggerForce',0,4,.05,'force des titubements'],
+  ['legStrength',.2,1.5,.01,'force des jambes'],['legWobble',0,1,.01,'tension des jambes qui varie'],['buckleRate',0,3,.01,'genoux qui lâchent /s'],
+  ['buckleDepth',0,1,.01,'force restante quand le genou lâche'],['inputLag',.02,1.5,.01,'retard des commandes (s)'],
+  ['control',0,1.5,.05,'contrôle (0 = pur ragdoll)'],['ctrlUpK',0,6000,50,'buste maintenu droit'],['ctrlVelK',0,20,.5,'suivi de la vitesse voulue'],
+  ['ctrlLift',0,1.5,.05,'aide pour tenir la hauteur'],['assist',0,2,.01,'aide à l’équilibre'],['trunkK',0,2000,10,'bassin tenu droit (raideur)'],
+  ['trunkD',0,300,5,'bassin tenu droit (amortissement)'],['spineF',.2,6,.05,'colonne : raideur (Hz)'],['spineZ',.05,1.2,.01,'colonne : amortissement'],
+  ['spineBrace',1,4,.05,'colonne : gainage pendant un coup'],['spineSway',0,.6,.01,'buste vers la jambe d’appui'],
+  ['headLevel',0,1.5,.01,'tête gardée droite'],['armSwing',0,1.2,.01,'balancier des bras'],['kdCap',.1,1.5,.01,'plafond d’amortissement'],
+  ['Lg.neck.f',.1,6,.05,'cou : raideur (Hz)'],['Lg.neck.z',.05,1.5,.01,'cou : amortissement'],['Lg.neck.max',1,200,1,'cou : couple max'],
+  ['Lg.spine.f',.1,8,.05,'dos : raideur (Hz)'],['Lg.spine.z',.05,1.5,.01,'dos : amortissement'],['Lg.spine.max',10,900,5,'dos : couple max'],
+  ['Lg.shoulder.f',.1,6,.05,'épaules : raideur (Hz)'],['Lg.shoulder.z',.05,1.5,.01,'épaules : amortissement'],['Lg.shoulder.max',1,200,1,'épaules : couple max'],
+  ['Lg.elbow.f',.1,6,.05,'coudes : raideur (Hz)'],['Lg.elbow.z',.05,1.5,.01,'coudes : amortissement'],['Lg.elbow.max',1,120,1,'coudes : couple max'],
+  ['Lg.hip.f',.5,12,.1,'hanches : raideur (Hz)'],['Lg.knee.f',.5,12,.1,'genoux : raideur (Hz)'],
+  ['fallTilt',15,90,1,'inclinaison avant de tomber (°)'],['getupFailChance',0,1,.01,'relevé raté'],['fallenMinTime',.3,6,.1,'temps au sol (s)']
+];
+const ETOURDI={drunk:1.2,leanNoise:.35,headingNoise:1.3,stepNoise:.2,staggerRate:1.2,staggerForce:2.2,legStrength:.7,legWobble:.7,buckleRate:1.2,
+  buckleDepth:.3,inputLag:.6,control:.5,ctrlUpK:900,ctrlVelK:4,ctrlLift:.7,assist:.7,trunkK:400,trunkD:40,spineF:.8,spineZ:.4,spineBrace:1.4,spineSway:.35,
+  headLevel:.2,armSwing:.8,kdCap:.9,'Lg.neck.f':.5,'Lg.neck.z':.3,'Lg.neck.max':20,'Lg.spine.f':1.2,'Lg.spine.z':.5,'Lg.spine.max':200,
+  'Lg.shoulder.f':.4,'Lg.shoulder.z':.4,'Lg.shoulder.max':30,'Lg.elbow.f':.4,'Lg.elbow.z':.4,'Lg.elbow.max':15,'Lg.hip.f':4,'Lg.knee.f':4,
+  fallTilt:45,getupFailChance:.5,fallenMinTime:2.5};
+const PROFILS={controle:null,etourdi:null};
+const lireCle=k=>{const {F,Lg}=BF.M;if(k.startsWith('Lg.')){const [,a,b]=k.split('.');return Lg[a][b];}return F[k];};
+const ecrireCle=(k,v)=>{const {F,Lg}=BF.M;if(k.startsWith('Lg.')){const [,a,b]=k.split('.');Lg[a][b]=v;}else F[k]=v;};
+function profilsParDefaut(){
+  PROFILS.controle={};for(const [k] of CLES_PROFIL)PROFILS.controle[k]=lireCle(k);
+  Object.assign(PROFILS.controle,{drunk:0,leanNoise:.05,headingNoise:.1,stepNoise:.02,staggerRate:0,staggerForce:.5,legWobble:.1,buckleRate:0,inputLag:.1});
+  PROFILS.etourdi={...PROFILS.controle,...ETOURDI};
+}
+/* l'état d'un personnage : on écrit les valeurs interpolées dans le moteur juste avant qu'il fasse son pas */
+function appliquerEtat(e){for(const [k] of CLES_PROFIL)ecrireCle(k,PROFILS.controle[k]+(PROFILS.etourdi[k]-PROFILS.controle[k])*e);}
+
+/* ---------- chargement du moteur ---------- */
 function chargerMoteur(){
   if(BF.charge)return BF.charge;
   BF.charge=Promise.all([import('./lib/rapier.mjs'),import('./baffes-moteur.js')]).then(async([r,m])=>{
     const R=r.default;await R.init();BF.R=R;BF.M=m;
+    Object.assign(m.F,EXTRA);
     BF.F0=JSON.parse(JSON.stringify(m.F));BF.L0=JSON.parse(JSON.stringify(m.Lg));
-    lireReglagesPhysiques();BF.pret=true;
+    profilsParDefaut();BF.P0=JSON.parse(JSON.stringify(PROFILS));
+    lireReglagesPhysiques();installerRetouches();BF.pret=true;
     if(BF.attente){BF.attente=false;construireMonde();}
   }).catch(e=>{console.error('moteur bagarre',e);BF.erreur=e;});
   return BF.charge;
 }
 setTimeout(chargerMoteur,1200);
 
-/* ---------- réglages physiques gardés dans le navigateur (comme dans le jeu d'origine) ---------- */
-const CLE_REGLAGES='baffes-ivres-reglages';
+/* ---------- réglages gardés dans le navigateur ---------- */
+const CLE_REGLAGES='baffes-cheval-reglages';
 function lireReglagesPhysiques(){
   let q=null;try{q=JSON.parse(localStorage.getItem(CLE_REGLAGES)||'null');}catch(e){}
   if(!q)return;
   const {F,Lg}=BF.M;
   for(const k in q.CFG||{})if(k in F)F[k]=q.CFG[k];
   for(const k in q.JOINTS||{})if(Lg[k])Object.assign(Lg[k],q.JOINTS[k]);
-  for(const k in q.opts||{})if(k==='sens')BF.sens=q.opts[k];else if(k==='epaule')BF.epaule=q.opts[k];
+  for(const p of ['controle','etourdi'])Object.assign(PROFILS[p],(q.PROFILS||{})[p]||{});
+  if(q.opts){if('sens' in q.opts)BF.sens=q.opts.sens;if('epaule' in q.opts)BF.epaule=q.opts.epaule;}
 }
 function differences(){
-  const {F,Lg}=BF.M,q={CFG:{},JOINTS:{},opts:{}};
-  for(const k in F)if(typeof F[k]!=='object'&&F[k]!==BF.F0[k])q.CFG[k]=F[k];
-  for(const a in Lg)for(const b in Lg[a])if(Lg[a][b]!==BF.L0[a][b])(q.JOINTS[a]=q.JOINTS[a]||{})[b]=Lg[a][b];
+  const {F,Lg}=BF.M,q={CFG:{},JOINTS:{},PROFILS:{controle:{},etourdi:{}},opts:{}};
+  const dansProfil=new Set(CLES_PROFIL.map(c=>c[0]));
+  for(const k in F)if(!dansProfil.has(k)&&typeof F[k]!=='object'&&F[k]!==BF.F0[k])q.CFG[k]=F[k];
+  for(const a in Lg)for(const b in Lg[a])if(!dansProfil.has('Lg.'+a+'.'+b)&&Lg[a][b]!==BF.L0[a][b])(q.JOINTS[a]=q.JOINTS[a]||{})[b]=Lg[a][b];
+  for(const p of ['controle','etourdi'])for(const k in PROFILS[p])if(PROFILS[p][k]!==BF.P0[p][k])q.PROFILS[p][k]=PROFILS[p][k];
   if(BF.sens!==.0025)q.opts.sens=BF.sens;if(BF.epaule!==.45)q.opts.epaule=BF.epaule;
   return q;
 }
 function ecrireReglagesPhysiques(){try{localStorage.setItem(CLE_REGLAGES,JSON.stringify(differences()));}catch(e){}}
 
-/* ---------- le monde ---------- */
-const PLACES=[[0,-1.5,0],[-1.5,2,2.6],[2,1.2,-2.2],[.8,-3.2,.3],[-3,-1,1.2],[3.2,-1.8,-1],[-2.5,-3.5,.6],[3,3,-2.5],[-.5,3.5,3]];
-const COULEURS_BF=[0xe0302a,0x2a2a2e,0x2f4fb0,0xe08a1a,0x2a8a44,0x8a2a8a,0xd8d0c0,0x6a4a2a,0xe86a8a];
+/* ==========================================================================
+   RETOUCHES DU MOTEUR (sans toucher à son code)
+   ========================================================================== */
+function installerRetouches(){
+  const {_S,zS,F,eC}=BF.M,R=BF.R;
+  /* l'arène : un carré tout simple, murets bas */
+  zS.prototype.buildRoom=function(){
+    const A=eC.half,h=.45,C=.25;
+    this.rails=[];this.ropes=[];this.decor=[];this.railBodies=new Set();this.stairs=null;
+    this.addStatic(A+2,1,A+2,0,-1,0,'floor');
+    this.addStatic(A+C*2,h,C,0,h,A+C,'wall');this.addStatic(A+C*2,h,C,0,h,-A-C,'wall');
+    this.addStatic(C,h,A,A+C,h,0,'wall');this.addStatic(C,h,A,-A-C,h,0,'wall');
+  };
+  /* chaque pas d'un personnage : son état (contrôlé ↔ étourdi), pas de vie ni d'énergie, puis les pieds pilotés */
+  const pasOrigine=_S.prototype.step;
+  _S.prototype.step=function(dt){
+    appliquerEtat(this.etat??BF.etat);
+    this.energy=F.energyMax;this.hp=F.hpMax;this.drunkExtra=0;this.ko=false;
+    pasOrigine.call(this,dt);
+    piedsPilotes(this,dt);
+  };
+  /* une quille tenue sert de massue : on la tient par le manche, dans l'axe de l'avant-bras, et on ne la lance pas */
+  const prendreOrigine=zS.prototype.grab;
+  zS.prototype.grab=function(A,I){
+    prendreOrigine.call(this,A,I);
+    if(I.kind!=='quille')return;
+    const bras=A.arms.find(b=>b.hold&&b.hold.obj===I);if(!bras)return;
+    this.world.removeImpulseJoint(bras.hold.joint,true);
+    const main=bras.hand.rb,q=main.rotation(),pm=main.translation(),ret={x:1,y:0,z:0,w:0};
+    const qq={x:q.w*ret.x+q.x*ret.w+q.y*ret.z-q.z*ret.y,y:q.w*ret.y-q.x*ret.z+q.y*ret.w+q.z*ret.x,
+      z:q.w*ret.z+q.x*ret.y-q.y*ret.x+q.z*ret.w,w:q.w*ret.w-q.x*ret.x-q.y*ret.y-q.z*ret.z};
+    I.rb.setRotation(qq,true);
+    const p=M.pt(matRB(pm,q),[0,-.21-QUILLE_H/2+.06,0]);I.rb.setTranslation({x:p[0],y:p[1],z:p[2]},true);
+    bras.hold.joint=this.world.createImpulseJoint(R.JointData.fixed({x:0,y:-.21,z:0},ret,{x:0,y:-QUILLE_H/2+.06,z:0},{x:0,y:0,z:0,w:1}),main,I.rb,true);
+    bras.hold.joint.setContactsEnabled(false);
+  };
+  const objetsOrigine=zS.prototype.handleObjects;
+  zS.prototype.handleObjects=function(A){
+    const r=A.releaseReq;
+    if(r&&r.arm&&r.arm.hold&&r.arm.hold.obj.kind==='quille'&&!F.massueLancer)A.releaseReq=null;
+    return objetsOrigine.call(this,A);
+  };
+}
+/* LES PIEDS PILOTÉS : chaque pied est un moteur. En appui, il est cloué là où il s'est posé ; en l'air, il suit la
+   trajectoire du pas prévue par le moteur. Un asservissement puissant (mais borné) le tire sur sa cible : le pied obéit,
+   et tout le reste (jambes, bassin, buste, bras, tête) suit par la physique. */
+const PIED_H=.035;
+function piedsPilotes(h,dt){
+  const {F}=BF.M,actif=F.piedsPilotes>0&&h.state==='debout';
+  for(const l of h.legs){
+    const rb=l.foot.rb;
+    if(!actif){l.ancre=null;l.swingVu=null;continue;}
+    const sol=(h.groundY??0)+PIED_H,pr=rb.translation();
+    let p;
+    if(l.swing){
+      const s=borne(l.swing.t/Math.max(.05,l.swing.T),0,1),e=F.piedLisse?s*s*(3-2*s):s,d=l.swing.start,c0=l.swing.target||d;
+      if(l.swing!==l.swingVu){l.swingVu=l.swing;l.cible={x:c0.x,z:c0.z};}
+      l.cible.x+=(c0.x-l.cible.x)*Math.min(1,dt*F.piedSuivi);l.cible.z+=(c0.z-l.cible.z)*Math.min(1,dt*F.piedSuivi);
+      const c=l.cible;
+      p={x:d.x+(c.x-d.x)*e,y:sol+F.piedLevee*Math.sin(Math.PI*Math.min(s,.85)/.85),z:d.z+(c.z-d.z)*e};
+      l.ancre=null;
+    }else{
+      if(!l.ancre)l.ancre={x:pr.x,z:pr.z};  /* il vient de se poser : il ne bouge plus */
+      p={x:l.ancre.x,y:sol,z:l.ancre.z};
+    }
+    /* asservissement : vitesse voulue vers la cible, impulsion bornée */
+    const v=rb.linvel(),m=l.foot.mass,k=F.piedRaideur,vm=F.piedVitesseMax;
+    let vd={x:(p.x-pr.x)*k,y:(p.y-pr.y)*k,z:(p.z-pr.z)*k};const nv=Math.hypot(vd.x,vd.y,vd.z);if(nv>vm){vd={x:vd.x*vm/nv,y:vd.y*vm/nv,z:vd.z*vm/nv};}
+    let J={x:(vd.x-v.x)*m,y:(vd.y-v.y)*m,z:(vd.z-v.z)*m};const nj=Math.hypot(J.x,J.y,J.z),jm=F.piedForceMax*dt;
+    if(nj>jm){J={x:J.x*jm/nj,y:J.y*jm/nj,z:J.z*jm/nj};}
+    if(!l.swing&&J.y>0)J.y=0;  /* en appui, il ne tire pas vers le haut : il tient au sol */
+    rb.applyImpulse(J,true);
+    /* le pied s'oriente dans le cap */
+    const q=rb.rotation(),cap={x:0,y:Math.sin(h.heading/2),z:0,w:Math.cos(h.heading/2)},w_=rb.angvel();
+    const dq={x:cap.w*-q.x+cap.x*q.w+cap.y*-q.z-cap.z*-q.y,y:cap.w*-q.y-cap.x*-q.z+cap.y*q.w+cap.z*-q.x,z:cap.w*-q.z+cap.x*-q.y-cap.y*-q.x+cap.z*q.w,w:cap.w*q.w-cap.x*-q.x-cap.y*-q.y-cap.z*-q.z};
+    const sg=dq.w<0?-1:1,ka=F.piedRaideurRot*m*.02;
+    rb.applyTorqueImpulse({x:(dq.x*sg*2*ka-w_.x*m*.004)*1,y:(dq.y*sg*2*ka-w_.y*m*.004),z:(dq.z*sg*2*ka-w_.z*m*.004)},true);
+  }
+}
+function nlerpQ(a,b,k){const s=a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w,g=s<0?-1:1;
+  const r=[a.x+(b.x*g-a.x)*k,a.y+(b.y*g-a.y)*k,a.z+(b.z*g-a.z)*k,a.w+(b.w*g-a.w)*k],l=Math.hypot(...r)||1;return {x:r[0]/l,y:r[1]/l,z:r[2]/l,w:r[3]/l};}
+
+/* ---------- le monde : l'arène, les joueurs, les quilles ---------- */
+const PLACES=[[0,-2.5,0],[0,2.5,Math.PI],[-2.5,0,Math.PI/2],[2.5,0,-Math.PI/2],[-2.5,-2.5,.8],[2.5,2.5,-2.3],[-2.5,2.5,2.3],[2.5,-2.5,-.8],[0,0,0]];
+const COULEURS_BF=[0xd8231c,0x1e1e22,0x2f4fb0,0xe08a1a,0x2a8a44,0x8a2a8a,0x8a8070,0x6a4a2a,0xe86a8a];
 const hexRGB=h=>[(h>>16&255)/255,(h>>8&255)/255,(h&255)/255];
+const QUILLE_H=.42,QUILLE_R=.065;
 function construireMonde(){
-  const {zS,NB,Kk,F}=BF.M,R=BF.R,Rg=BF.reg;
-  F.drunk=Rg.ivresse;
-  const w=new zS(R);BF.monde=w;BF.h=[];BF.ko=[];BF.koAvant=[];BF.bulles=[];BF.acc=0;BF.recu=null;
+  const {zS,Kk,eC}=BF.M,R=BF.R,Rg=BF.reg;
+  BF.etat=Rg.etat;
+  const w=new zS(R);BF.monde=w;BF.h=[];BF.ko=[];BF.tombe=[];BF.acc=0;BF.coups={};
   const presents=ligne?ligne.presents:[true],ici=presents.map((p,i)=>p?i:-1).filter(i=>i>=0);
   ici.forEach((i,k)=>{
     const [x,z,c]=PLACES[k%PLACES.length];
     const h=w.addHuman({position:{x,y:0,z},heading:c,color:COULEURS_BF[i%COULEURS_BF.length]});
     h.role=ligne&&estBot(i)?'fighter':'player';h.qui=i;BF.h[i]=h;BF.ko[i]=0;
   });
-  /* le saloon peuplé, comme dans l'original : quelques spectateurs, des clients attablés */
-  const alea=Kk((ligne?ligne.graine:7)*31+5);
-  const coul={spectator:[9071162,6978138,8010298,5921402],seated:[10127978,5925514,9067082,6982250,8022682,10514496]};
-  const ajoute=(role,x,z,c,k,y=0)=>{const h=w.addHuman({position:{x,y,z},heading:c,color:coul[role][k%coul[role].length]});h.role=role;return h;};
-  [[-1.6,5.6,Math.PI,1],[2.4,5.7,Math.PI,1],[3.6,.5,-1.4,0],[-3.6,-4.4,1,0]].slice(0,Rg.spectateurs)
-    .forEach(([x,z,c,haut],k)=>{const h=ajoute('spectator',x,z,c,k,haut?NB.h:0);h.floor=haut;});
-  const chaises=w.props.filter(p=>p.kind==='chaise'&&p.seatTop);
-  [...chaises.filter(p=>p.table===1),...chaises.filter(p=>p.table===4).slice(0,2),...chaises.filter(p=>p.table===0).slice(0,1)]
-    .slice(0,Math.max(0,Math.min(Rg.attables,14-w.humans.length))).forEach((p,k)=>{
-      const t=p.rb.translation(),f={x:Math.sin(p.seatYaw),z:Math.cos(p.seatYaw)};
-      ajoute('seated',t.x+f.x*.55,t.z+f.z*.55,p.seatYaw,k).sitOn(p,w.world,R);
-    });
-  alea();
-  /* le décor fixe : murs, sol, comptoir, escalier, balcon */
+  /* des quilles par terre, couchées au hasard */
+  const alea=Kk((ligne?ligne.graine:7)*31+5),A=eC.half-.8;
+  for(let n=0;n<Rg.quilles;n++){
+    let x=0,z=0;for(let k=0;k<30;k++){x=(alea()*2-1)*A;z=(alea()*2-1)*A;if(!PLACES.slice(0,ici.length).some(([a,b])=>Math.hypot(a-x,b-z)<1))break;}
+    w.addBody({pos:{x,y:QUILLE_R+.01,z},rotY:alea()*6.28,rotZ:Math.PI/2,mass:1.3,kind:'quille',
+      cols:[{shape:'cyl',size:[QUILLE_H/2,QUILLE_R],color:0xffffff}],friction:.7,restitution:.15});
+  }
   libererDecor(DECORS.bagarre);fixes=[];decorBF();DECORS.bagarre=fixes;
-  const moi=BF.h[moiBF()];
-  if(moi){BF.lacet=moi.heading+Math.PI;BF.camC=null;}
+  const moi=BF.h[moiBF()];if(moi){BF.lacet=moi.heading+Math.PI;BF.camC=null;}
   majHudBF();
 }
 function demarrerBF(R){
@@ -95,32 +213,18 @@ function commandesLocales(){
   const g={x:-Math.sin(BF.lacet),z:-Math.cos(BF.lacet)},c={x:-g.z,z:g.x},S=BF.souris;
   const e={x:g.x*av+c.x*lat,z:g.z*av+c.z*lat,aimYaw:Math.atan2(g.x,g.z),aimPitch:.32-BF.tangage,
     jump:!!touches.Space||!!BF.saut,getup:!!touches.KeyF,sprint:!!(touches.ShiftLeft||touches.ShiftRight),
-    attack:S.l||S.lTap,grab:S.r||S.rTap||!!touches.KeyE,drink:!!touches.KeyB,push:!!touches.KeyC,slapL:false,slapR:false};
+    attack:S.l||S.lTap,grab:S.r||S.rTap||!!touches.KeyE,drink:false,push:!!touches.KeyC,slapL:false,slapR:false};
   S.lTap=S.rTap=false;BF.saut=false;
-  if(BF.geste){e.shove=BF.geste;BF.geste=null;}
   return e;
 }
-/* la poussée par geste : clic gauche maintenu en traînant un gros objet, on secoue la souris */
-function gesteSouris(dx,dy){
-  const g=BF.gesteEnCours||(BF.gesteEnCours={x:0,y:0,s:[],pic:0,t0:performance.now()});
-  const n=performance.now();g.x+=dx;g.y+=dy;g.s.push({t:n,x:g.x,y:g.y});while(g.s.length&&n-g.s[0].t>120)g.s.shift();
-  const a=g.s[0],b=g.s[g.s.length-1];if(a&&b&&b.t>a.t)g.pic=Math.max(g.pic,Math.hypot(b.x-a.x,b.y-a.y)/((b.t-a.t)/1e3));
-}
-function finirGeste(){
-  const g=BF.gesteEnCours;BF.gesteEnCours=null;if(!g)return;
-  const l=Math.hypot(g.x,g.y);if(l<=15)return;
-  const f={x:-Math.sin(BF.lacet),z:-Math.cos(BF.lacet)},c={x:-f.z,z:f.x};
-  BF.geste={x:c.x*g.x-f.x*g.y,z:c.z*g.x-f.z*g.y,amp:Math.min(1,l/300),speed:Math.min(1,g.pic/2000)};
-}
 const paquetEntree=e=>({x:r2(e.x),z:r2(e.z),ay:r2(e.aimYaw),ap:r2(e.aimPitch),
-  b:(e.jump?1:0)|(e.getup?2:0)|(e.sprint?4:0)|(e.attack?8:0)|(e.grab?16:0)|(e.drink?32:0)|(e.push?64:0),sh:e.shove||null});
+  b:(e.jump?1:0)|(e.getup?2:0)|(e.sprint?4:0)|(e.attack?8:0)|(e.grab?16:0)|(e.push?64:0)});
 const entreeDePaquet=p=>({x:p.x,z:p.z,aimYaw:p.ay,aimPitch:p.ap,jump:!!(p.b&1),getup:!!(p.b&2),sprint:!!(p.b&4),attack:!!(p.b&8),
-  grab:!!(p.b&16),drink:!!(p.b&32),push:!!(p.b&64),slapL:false,slapR:false,shove:p.sh||undefined});
+  grab:!!(p.b&16),drink:false,push:!!(p.b&64),slapL:false,slapR:false});
 
-/* ---------- la boucle : l'hôte fait tourner Rapier à 60 Hz (180 Hz à l'intérieur) ---------- */
+/* ---------- la boucle : l'hôte fait tourner Rapier ---------- */
 function simulerBF(dt){
-  if(etat!=='jeu'||!BF.monde)return;
-  if(!arbitre())return;
+  if(etat!=='jeu'||!BF.monde||!arbitre())return;
   BF.acc+=dt;
   while(BF.acc>=1/60){BF.acc-=1/60;pas60();}
   if(t>=BF.reg.duree){
@@ -129,51 +233,48 @@ function simulerBF(dt){
   }
 }
 function pas60(){
-  const w=BF.monde,{Yk,F}=BF.M,dt=1/60;
-  const moi=BF.h[moiBF()];
+  const w=BF.monde,{Yk}=BF.M,dt=1/60;
   for(const [i,h] of BF.h.entries()){
     if(!h)continue;
+    h.etat=BF.etat;  /* plus tard : un état propre à chacun, selon ce qui lui arrive */
     if(i===moiBF())Object.assign(h.input,commandesLocales());
-    else if(h.role==='player'){const p=BF.entrees[i];if(p){Object.assign(h.input,entreeDePaquet(p));if(p.sh)p.sh=null;}}
+    else if(h.role==='player'){const p=BF.entrees[i];if(p)Object.assign(h.input,entreeDePaquet(p));}
   }
-  /* les bots et les figurants : le cerveau d'origine */
-  const cible=moi||BF.h.find(Boolean);
+  const cible=BF.h[moiBF()]||BF.h.find(Boolean);
   for(const h of w.humans){
     if(h.role==='player')continue;
-    if(h.role==='fighter'&&!BF.reg.botsCognent)Object.assign(h.input,{x:0,z:0,slapL:false,slapR:false,attack:false,aimYaw:null});
+    if(!BF.reg.botsCognent)Object.assign(h.input,{x:0,z:0,slapL:false,slapR:false,attack:false,aimYaw:null});
     else Yk(h,w,dt,Math.random,cible);
   }
   w.tick(dt);
-  /* qui a mis qui K.O. */
+  w.events.length=0;  /* pas de bulles */
+  coupsDeMassue();
+  /* qui a mis qui au tapis */
   for(const [i,h] of BF.h.entries()){
     if(!h)continue;
-    if(h.ko&&!BF.koAvant[i]){const par=h.lastHitBy&&h.lastHitBy.qui;if(par!==undefined&&par!==i){BF.ko[par]=(BF.ko[par]||0)+1;majHudBF();}}
-    BF.koAvant[i]=!!h.ko;
+    const auSol=h.state==='au sol';
+    if(auSol&&!BF.tombe[i]&&h.lastHitBy&&w.time-(h.lastHitT??-9)<1.5){const par=h.lastHitBy.qui;if(par!==undefined&&par!==i){BF.ko[par]=(BF.ko[par]||0)+1;majHudBF();}}
+    BF.tombe[i]=auSol;
   }
-  /* les événements deviennent des bulles de BD */
-  for(const e of w.events.splice(0))bulleDe(e);
 }
-const BULLES={small:['Pif !','Paf !','Bim !'],mid:['Bam !','Vlan !','Paf !','Bim !'],big:['Boum !','Bam !','Vlan !'],
-  react:['Ouf !','Dah !','Gloups !','Areuh !'],combat:["C'est le crochet !",'La châtaigne !','Le marron !','Le bourre-pif !','Coup de gnole !',"C'est la zipette !"]};
-const auHasard=l=>l[Math.floor(Math.random()*l.length)];
-function bulleDe(e){
-  const w=BF.monde,tete=k=>{const h=w.humans[k];if(!h)return null;const p=h.parts.head.rb.translation();return [p.x,p.y+.3,p.z];};
-  let p=null,txt=null;
-  if(e.type==='shout'){p=tete(e.who);txt=e.text;}
-  else if(e.type==='slap'){const c=e.power||0;p=[e.pos.x,e.pos.y,e.pos.z];
-    txt=e.projectile==='bouteille'||e.projectile==='verre'?(Math.random()<.6?'Schling !':auHasard(BULLES.mid)):auHasard(c<.3?BULLES.small:c<.65?BULLES.mid:BULLES.big);
-    if(e.ko){const q=tete(e.to);if(q)ajouterBulle(q,'Areuh !');}
-    else if(c>.65&&Math.random()<.4){const q=tete(e.from);if(q)ajouterBulle(q,auHasard(BULLES.combat));}}
-  else if(e.type==='drink'){p=tete(e.who);txt=Math.random()<.35?'Gloups !':'Glou glou…';}
-  else if(e.type==='break'){p=[e.pos.x,e.pos.y,e.pos.z];txt='Schling !';}
-  else if(e.type==='shoveObj'){p=[e.pos.x,e.pos.y,e.pos.z];txt=e.J>150?auHasard(['Vlan !','Boum !']):'Han !';}
-  else if(e.type==='railBreak'&&e.pos){p=[e.pos.x,e.pos.y,e.pos.z];txt='Crac !';}
-  if(p&&txt)ajouterBulle(p,txt);
-}
-function ajouterBulle(p,txt){
-  BF.bulles.push([r2(p[0]),r2(p[1]),r2(p[2]),txt]);
-  crier(p[0],-p[2],txt,p[1]);
-  if(/Bam|Boum|Vlan|Paf|Pif|Bim/.test(txt))bip(140,.12,'square',.15,.5);
+/* la quille tenue frappe ce qu'elle touche, d'autant plus fort qu'elle va vite */
+function coupsDeMassue(){
+  const w=BF.monde,{F}=BF.M;
+  for(const h of w.humans)for(const b of h.arms){
+    const o=b.hold&&b.hold.obj;if(!o||o.kind!=='quille')continue;
+    const v=o.rb.linvel(),sp=Math.hypot(v.x,v.y,v.z);if(sp<F.massueVitesseMin)continue;
+    for(const cible of w.humans){
+      if(cible===h)continue;const cle=h.index+'-'+cible.index;if(w.time-(BF.coups[cle]??-9)<F.massueRecharge)continue;
+      let touche=null;
+      for(const p of cible.list){for(const c of p.colliders)for(const oc of o.colliders)w.world.contactPair(oc,c,m=>{if(!touche&&m.numContacts()>0)touche=p;});if(touche)break;}
+      if(!touche)continue;
+      BF.coups[cle]=w.time;
+      const J=sp*F.massueImpulsion,d={x:v.x/sp*J,y:Math.max(.1,v.y/sp)*J*.3,z:v.z/sp*J};
+      cible.receiveHit(touche.name,d,touche.rb.translation(),0,Math.min(1,sp/12));
+      cible.lastHitBy=h;cible.lastHitT=w.time;
+      bip(110+Math.random()*30,.12,'square',.2,.5);
+    }
+  }
 }
 
 /* ---------- réseau : positions compactées (entiers 16 bits, en base64) ---------- */
@@ -183,15 +284,14 @@ function deBase64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.
 function etatHoteBF(){
   const w=BF.monde;if(!w)return null;
   const corps=[];for(const h of w.humans)for(const p of h.list)corps.push(p.rb);
-  const bouges=[];w.props.forEach((o,k)=>{const t=o.rb.translation(),d=o._env;if(!d||Math.abs(d[0]-t.x)+Math.abs(d[1]-t.y)+Math.abs(d[2]-t.z)>.002||o._etat!==(o.broken?1:0)+(o.full?2:0)){bouges.push(k);}});
-  const n=corps.length+bouges.length,a=new Int16Array(n*7);
+  const bouges=[];w.props.forEach((o,k)=>{const t=o.rb.translation(),d=o._env;if(!d||Math.abs(d[0]-t.x)+Math.abs(d[1]-t.y)+Math.abs(d[2]-t.z)>.002)bouges.push(k);});
+  const a=new Int16Array((corps.length+bouges.length)*7);
   const ecr=(rb,k)=>{const t=rb.translation(),q=rb.rotation();a.set([t.x*Q_POS,t.y*Q_POS,t.z*Q_POS,q.x*Q_ROT,q.y*Q_ROT,q.z*Q_ROT,q.w*Q_ROT].map(Math.round),k*7);};
   corps.forEach(ecr);
-  bouges.forEach((k,n)=>{const o=w.props[k];ecr(o.rb,corps.length+n);const t=o.rb.translation();o._env=[t.x,t.y,t.z];o._etat=(o.broken?1:0)+(o.full?2:0);});
-  const H=w.humans.map(h=>[{'debout':0,"en l'air":1,'au sol':2,'se relève':3,'assis':4}[h.state]??0,h.ko?1:0,Math.round(h.hp),Math.round(h.energy),Math.round(h.dk()*100),Math.round((h.muscle??1)*100),
+  bouges.forEach((k,n)=>{const o=w.props[k];ecr(o.rb,corps.length+n);const t=o.rb.translation();o._env=[t.x,t.y,t.z];});
+  const H=w.humans.map(h=>[{'debout':0,"en l'air":1,'au sol':2,'se relève':3}[h.state]??0,Math.round((h.etat??0)*100),
     Math.round(Math.max(0,...h.arms.map(b=>b.phase==='charge'?b.c:0))*100)]);
-  const b=BF.bulles.splice(0);
-  return {T:versBase64(a),P:bouges.map(k=>[k,(w.props[k].broken?1:0)+(w.props[k].full?2:0)]),H,b:b.length?b:undefined,k:BF.ko};
+  return {T:versBase64(a),P:bouges,H,k:BF.ko};
 }
 function recuEtatBF(j){
   if(!j||!BF.monde)return;
@@ -199,124 +299,106 @@ function recuEtatBF(j){
   const corps=[];for(const h of w.humans)for(const p of h.list)corps.push(p);
   const cible=(o,k)=>{o._cible=[a[k*7]/Q_POS,a[k*7+1]/Q_POS,a[k*7+2]/Q_POS,a[k*7+3]/Q_ROT,a[k*7+4]/Q_ROT,a[k*7+5]/Q_ROT,a[k*7+6]/Q_ROT];};
   corps.forEach((p,k)=>{if(k*7<a.length)cible(p,k);});
-  (j.P||[]).forEach(([k,f],n)=>{const o=w.props[k];if(!o)return;cible(o,corps.length+n);o.broken=!!(f&1);o.full=!!(f&2);});
-  (j.H||[]).forEach((m,k)=>{const h=w.humans[k];if(!h)return;h._meta=m;h.ko=!!m[1];h.hp=m[2];h.energy=m[3];h.state=["debout","en l'air","au sol","se relève","assis"][m[0]];});
-  for(const [x,y,z,txt] of j.b||[])crier(x,-z,txt,y);
-  if(j.k){BF.ko=j.k;}
+  (j.P||[]).forEach((k,n)=>{const o=w.props[k];if(o)cible(o,corps.length+n);});
+  (j.H||[]).forEach((m,k)=>{const h=w.humans[k];if(!h)return;h._meta=m;h.state=["debout","en l'air","au sol","se relève"][m[0]];h.etat=m[1]/100;});
+  if(j.k)BF.ko=j.k;
 }
-/* chez les invités : chaque morceau glisse vers sa dernière position connue */
 function lisserDistant(dt){
   const w=BF.monde,k=1-Math.exp(-dt*20);
   const glisse=o=>{const c=o._cible;if(!c)return;const t=o.rb.translation(),q=o.rb.rotation();
-    const saut=Math.abs(c[0]-t.x)+Math.abs(c[1]-t.y)+Math.abs(c[2]-t.z)>2,u=saut?1:k;
+    const u=Math.abs(c[0]-t.x)+Math.abs(c[1]-t.y)+Math.abs(c[2]-t.z)>2?1:k;
     o.rb.setTranslation({x:t.x+(c[0]-t.x)*u,y:t.y+(c[1]-t.y)*u,z:t.z+(c[2]-t.z)*u},false);
-    let s=q.x*c[3]+q.y*c[4]+q.z*c[5]+q.w*c[6],g=s<0?-1:1;
-    const r=[q.x+(c[3]*g-q.x)*u,q.y+(c[4]*g-q.y)*u,q.z+(c[5]*g-q.z)*u,q.w+(c[6]*g-q.w)*u],l=Math.hypot(...r)||1;
-    o.rb.setRotation({x:r[0]/l,y:r[1]/l,z:r[2]/l,w:r[3]/l},false);};
+    o.rb.setRotation(nlerpQ(q,{x:c[3],y:c[4],z:c[5],w:c[6]},u),false);};
   for(const h of w.humans)for(const p of h.list)glisse(p);
   for(const o of w.props)glisse(o);
 }
 
 /* ==========================================================================
-   DESSIN : chaque collisionneur Rapier devient un volume de papier
+   DESSIN : un cheval de papier debout (le même squelette que le moteur)
    ========================================================================== */
-const PAPIER_BF=[.955,.95,.94];
+const PAPIER_BF=[.955,.95,.94],BLANC_BF=[.965,.958,.945];
 function matRB(t,q){
   const {x,y,z,w}=q,xx=x*x,yy=y*y,zz=z*z,xy=x*y,xz=x*z,yz=y*z,wx=w*x,wy=w*y,wz=w*z;
   return new Float32Array([1-2*(yy+zz),2*(xy+wz),2*(xz-wy),0, 2*(xy-wz),1-2*(xx+zz),2*(yz+wx),0, 2*(xz+wy),2*(yz-wx),1-2*(xx+yy),0, t.x,t.y,t.z,1]);
 }
-function matCol(base,c){
-  let m=base;
-  if(c.off)m=M.mul(m,M.tr(c.off[0],c.off[1],c.off[2]));
-  if(c.rotY)m=M.mul(m,M.ry(c.rotY));
-  if(c.rotX)m=M.mul(m,M.rx(c.rotX));
-  if(c.rotZ)m=M.mul(m,M.rz(c.rotZ));
-  return m;
-}
-/* un volume : boîte, boule, cylindre ou gélule ; couleur, matière, contour */
-function volume(sortie,m,c,col,mat){
-  const s=c.size;
-  const pose=(g,mm)=>sortie(g,mm,col,mat);
-  if(c.shape==='box')pose('cube',M.mul(m,M.ech(2*s[0],2*s[1],2*s[2])));
-  else if(c.shape==='ball')pose('boule',M.mul(m,M.ech(s[0],s[0],s[0])));
-  else if(c.shape==='cyl')pose('cyl',M.mul(m,M.ech(s[1],2*s[0],s[1])));
-  else if(c.shape==='capsule'){const h=s[0],r=s[1];pose('cyl',M.mul(m,M.ech(r,2*h,r)));pose('boule',M.mul(m,M.trs(0,h,0,r,r,r)));pose('boule',M.mul(m,M.trs(0,-h,0,r,r,r)));}
-}
-/* les couleurs d'origine, passées au papier : on garde la valeur, on enlève presque toute la teinte */
-function papierDe(hex,kind){
-  if(kind==='bouteille'||kind==='verre')return null;
-  const [r,g,b]=hexRGB(hex??0xcccccc),l=.3*r+.59*g+.11*b,v=.8+.17*Math.min(1,l*1.6);
-  return [v*PAPIER_BF[0]/.955,v*PAPIER_BF[1]/.955,v*PAPIER_BF[2]/.955].map(x=>Math.min(.97,x));
-}
+const ptRB=(rb,l)=>M.pt(matRB(rb.translation(),rb.rotation()),l);
+const rotDe=m=>new Float32Array([m[0],m[1],m[2],0,m[4],m[5],m[6],0,m[8],m[9],m[10],0,0,0,0,1]);
 function decorBF(){
   const w=BF.monde;if(!w)return;
-  const avecOmbre=[],sansOmbre=[],contours=[];
-  const sortie=ombre=>(g,m,col,mat)=>{(ombre?avecOmbre:sansOmbre).push([g,m,col,mat]);contours.push([g,m]);};
+  const ombre=[],sans=[],cont=[];
   for(const s of w.statics){
-    const base=matRB(s.rb.translation(),s.rb.rotation());
-    const mur=s.kind==='wall'||s.kind==='floor';
-    if(s.cols)for(const c of s.cols)volume(sortie(!mur),matCol(base,c),c,papierDe(c.color,s.kind)||[.85,.15,.12],0);
-    else volume(sortie(!mur),base,{shape:'box',size:s.size},s.kind==='floor'?[.93,.925,.915]:PAPIER_BF,0);
+    const m=M.mul(matRB(s.rb.translation(),s.rb.rotation()),M.ech(2*s.size[0],2*s.size[1],2*s.size[2]));
+    (s.kind==='floor'?sans:ombre).push([m,s.kind==='floor'?[.95,.945,.935]:PAPIER_BF,0]);cont.push([m,C_NOIR,7,.008]);
   }
-  /* des lattes de plancher au crayon */
-  for(let i=-15;i<=15;i++)sansOmbre.push(['cube',M.trs(i*.5,.002,0,.012,.002,15),[.82,.81,.79],4]);
-  const geo={cube:G_.cube,boule:G_.sphere,cyl:G_.cyl};
-  for(const g of ['cube','boule','cyl']){
-    const a=avecOmbre.filter(x=>x[0]===g),b=sansOmbre.filter(x=>x[0]===g),c=contours.filter(x=>x[0]===g);
-    if(a.length)fixeLot(geo[g],a.map(([,m,col,mat])=>[m,col,mat]),true);
-    if(b.length)fixeLot(geo[g],b.map(([,m,col,mat])=>[m,col,mat]),false);
-    if(c.length)fixeLot(geo[g],c.map(([,m])=>[m,C_NOIR,7,.008]),false);
-  }
+  for(let i=-15;i<=15;i++)sans.push([M.trs(i*.5,.002,0,.012,.002,15),[.84,.83,.81],4]);  /* lattes au crayon */
+  fixeLot(G_.cube,ombre,true);fixeLot(G_.cube,sans,false);fixeLot(G_.cube,cont,false);
 }
-function lotsBF(){mob('bfCube',G_.cube,true);mob('bfCubeC',G_.cube);mob('bfBoule',G_.sphere,true);mob('bfBouleC',G_.sphere);mob('bfCyl',G_.cyl,true);mob('bfCylC',G_.cyl);mob('bfPetit',G_.sphere);}
+function lotsBF(){mob('bfCube',G_.cube,true);mob('bfCubeC',G_.cube);mob('bfBoule',G_.sphere,true);mob('bfBouleC',G_.sphere);mob('bfBaton',G_.cyl,true);}
 function scenoBF(L,dt){
   const w=BF.monde;if(!w)return;
   if(!arbitre())lisserDistant(dt);
-  const lots={cube:[L.bfCube,L.bfCubeC],boule:[L.bfBoule,L.bfBouleC],cyl:[L.bfCyl,L.bfCylC]};
-  const sortie=(g,m,col,mat)=>{ajouter(lots[g][0],m,col,mat);ajouter(lots[g][1],m,C_NOIR,7,.008);};
-  /* les objets qui bougent : chaises, tables, verres, bouteilles… */
-  for(const o of w.props){
-    if(o.broken)continue;
-    const base=matRB(o.rb.translation(),o.rb.rotation());
-    for(const c of o.cols){
-      let col=papierDe(c.color,o.kind);
-      if(!col)col=o.full?[.86,.07,.06]:[.78,.76,.74];  /* un verre plein est rouge, vide il pâlit */
-      volume(sortie,matCol(base,c),c,col,o.kind==='bouteille'||o.kind==='verre'?3:0);
-    }
-  }
-  /* les bonshommes */
-  for(const [k,h] of w.humans.entries())dessinerHumain(L,h,k,sortie);
+  const boite=(m,col)=>{ajouter(L.bfCube,m,col,0);ajouter(L.bfCubeC,m,C_NOIR,7,.009);};
+  /* les quilles : la vraie quille du jeu, à la taille de son collisionneur */
+  const k=QUILLE_H/H_QUILLE;
+  for(const o of w.props){if(o.broken||o.kind!=='quille')continue;
+    const m=M.mul(matRB(o.rb.translation(),o.rb.rotation()),M.ech(k,k,k));
+    ajouter(L.quilles,m,[.985,.982,.975],2,2);ajouter(L.contours,m,C_NOIR,7,.0095);}
+  for(const h of w.humans)dessinerChevalDebout(L,h,boite);
 }
-function dessinerHumain(L,h,k,sortie){
-  const coul=hexRGB(h.color),blanc=[.965,.958,.945],charge=h._meta?h._meta[6]/100:Math.max(0,...h.arms.map(b=>b.phase==='charge'?b.c:0));
-  for(const p of h.list){
-    const base=matRB(p.rb.translation(),p.rb.rotation());
-    const corps=p.name==='trunk'||p.name==='chest',tete=p.name==='head';
-    for(const c of p.cols){
-      let col=corps||tete?coul:blanc;
-      if(c.color==='hand'&&charge>0)col=[1,1-.55*charge,1-.6*charge];  /* la main rougit quand on arme */
-      volume(sortie,matCol(base,c),c,col,tete?3:0);
-    }
-    if(tete)dessinerVisage(L,h,base,p.cols[0].size[0]);
-  }
-}
-/* deux yeux qui louchent avec l'alcool, des croix au K.O. */
-function dessinerVisage(L,h,base,r){
-  const ivre=Math.min(1,(h._meta?h._meta[4]/100:h.dk())/1.2);
+function dessinerChevalDebout(L,h,boite){
+  const P=h.parts,coul=hexRGB(h.color),charge=h._meta?h._meta[2]/100:Math.max(0,...h.arms.map(b=>b.phase==='charge'?b.c:0));
+  const baton=(a,b,r)=>ajouter(L.bfBaton,segment(a,b,r),BLANC_BF,0);
+  const mT=matRB(P.trunk.rb.translation(),P.trunk.rb.rotation()),mC=matRB(P.chest.rb.translation(),P.chest.rb.rotation());
+  /* le corps : deux cubes de papier (bassin et poitrail), comme le corps cube du cheval, mais debout */
+  boite(M.mul(mT,M.ech(.36,.3,.32)),BLANC_BF);
+  boite(M.mul(mC,M.trs(0,.02,0,.42,.5,.36)),BLANC_BF);
+  /* le cou : un bâtonnet ; une crinière de papier de couleur (c'est comme ça qu'on se reconnaît) */
+  const mH=matRB(P.head.rb.translation(),P.head.rb.rotation());
+  const cou0=M.pt(mC,[0,.26,-.02]),cou1=M.pt(mH,[0,-.06,-.08]);
+  baton(cou0,cou1,.03);
+  const dos=M.pt(rotDe(mH),[0,0,-1]);
+  for(let n=0;n<5;n++){const u=n/4,p=[0,1,2].map(i=>cou0[i]+(cou1[i]-cou0[i])*u+dos[i]*.04);
+    ajouter(L.bfCube,M.mul(M.tr(p[0],p[1],p[2]),M.mul(rotDe(mH),M.ech(.03,.08,.06))),coul,0);}
+  /* la tête : un haricot de papier, comme celle du cheval du cowboy */
+  for(const [dx,dy,dz,sx,sy,sz] of [[0,.04,.06,.17,.155,.28],[0,-.02,.29,.14,.13,.17]]){const m=M.mul(mH,M.trs(dx,dy,dz,sx,sy,sz));ajouter(L.bfBoule,m,BLANC_BF,0);ajouter(L.bfBouleC,m,C_NOIR,7,.006);}
+  for(const c of [-1,1])ajouter(L.bfCube,M.mul(mH,M.tout(M.tr(c*.08,.2,-.06),M.rz(-c*.25),M.ech(.04,.11,.03))),coul,0);  /* les oreilles */
+  const ivre=Math.min(1,h.etat??0);
   for(const c of [-1,1]){
-    const o=M.pt(base,[c*r*.38,r*.18,r*.86]),re=r*.3;
-    if(h.ko){ajouter(L.croix,M.mul(base,M.tout(M.tr(c*r*.38,r*.18,r*.98),M.rz(.78),M.ech(re*1.6,re*.35,re*.2))),C_NOIR,4);
-      ajouter(L.croix,M.mul(base,M.tout(M.tr(c*r*.38,r*.18,r*.98),M.rz(-.78),M.ech(re*1.6,re*.35,re*.2))),C_NOIR,4);continue;}
-    ajouter(L.yeux,M.trs(o[0],o[1],o[2],re,re*(1-.4*ivre),re),[1,1,1],5);
-    const pu=M.pt(base,[c*r*.38-c*ivre*r*.1+Math.sin(horloge*3+h.index)*ivre*r*.06,r*.18,r*1.08]);
-    ajouter(L.yeux,M.trs(pu[0],pu[1],pu[2],re*.5,re*.5,re*.5),C_NOIR,5);
+    if(h.state==='au sol'){for(const s of [-1,1])ajouter(L.croix,M.mul(mH,M.tout(M.tr(c*.15,.12,.2),M.rz(s*.78),M.ech(.08,.018,.012))),C_NOIR,4);continue;}
+    const o=M.pt(mH,[c*.15,.12,.16]);ajouter(L.yeux,M.trs(o[0],o[1],o[2],.055,.055*(1-.35*ivre),.045),[1,1,1],5);
+    const pu=M.pt(mH,[c*.17-c*ivre*.02+Math.sin(horloge*3+h.index)*ivre*.015,.12,.2]);ajouter(L.yeux,M.trs(pu[0],pu[1],pu[2],.027,.027,.027),C_NOIR,5);
   }
+  /* les bras : des allumettes toutes fines, et de grandes mains */
+  for(const s of ['L','R']){
+    const ua=P['uarm'+s].rb,fa=P['farm'+s].rb;
+    baton(ptRB(ua,[0,.19,0]),ptRB(ua,[0,-.19,0]),.018);
+    baton(ptRB(fa,[0,.17,0]),ptRB(fa,[0,-.2,0]),.016);
+    const bras=h.arms.find(b=>b.side===s),serre=bras?(bras.hold?.75:bras.phase==='charge'||bras.phase==='strike'?1:.15):.15;
+    dessinerMainBF(L,matRB(fa.translation(),fa.rotation()),s==='R'?1:-1,serre,bras&&bras.phase==='charge'?charge:0,boite);
+  }
+  /* les jambes : allumettes ; les pieds : de grands pavés de papier */
+  for(const s of ['L','R']){
+    const th=P['thigh'+s].rb,sh=P['shin'+s].rb,ft=P['foot'+s].rb;
+    baton(ptRB(th,[0,.22,0]),ptRB(th,[0,-.22,0]),.026);baton(ptRB(sh,[0,.2,0]),ptRB(sh,[0,-.2,0]),.022);
+    boite(M.mul(matRB(ft.translation(),ft.rotation()),M.trs(0,.01,.05,.16,.08,.32)),BLANC_BF);
+  }
+}
+/* une grande main : une paume et des doigts en parallélépipèdes (au bout de l'avant-bras, axe −Y) */
+function dessinerMainBF(L,mF,c,serre,rouge,boite){
+  const col=rouge>0?[1,1-.55*rouge,1-.6*rouge]:BLANC_BF;
+  const B=M.mul(mF,M.tr(0,-.23,0));
+  boite(M.mul(B,M.trs(0,-.03,0,.2,.16,.06)),col);  /* la paume : large, plate */
+  for(let k=0;k<4;k++){
+    const x=-.075+k*.05,a=serre*1.5;
+    boite(M.mul(B,M.tout(M.tr(x,-.11,0),M.rx(c*a),M.tr(0,-.06,0),M.ech(.04,.13,.045))),col);
+  }
+  boite(M.mul(B,M.tout(M.tr(-c*.11,-.02,.02),M.rz(c*.9),M.tr(0,-.05,0),M.ech(.045,.11,.045))),col);  /* le pouce */
 }
 
-/* ---------- caméra à l'épaule, qui ne traverse pas les murs (comme l'original) ---------- */
+/* ---------- caméra à l'épaule, qui ne traverse pas les murs ---------- */
 function cameraBF(v,asp){
   const w=BF.monde,h=w&&BF.h[moiBF()];
-  if(!h){const g=horloge*.1;return {oeil:[Math.sin(g)*6,4,Math.cos(g)*6],cible:[0,1,0],fov:60*RAD};}
+  if(!h){const g=horloge*.1;return {oeil:[Math.sin(g)*8,5,Math.cos(g)*8],cible:[0,.8,0],fov:60*RAD};}
   const B=h.parts.trunk.rb.translation(),E=Math.cos(BF.lacet)*BF.epaule,I=-Math.sin(BF.lacet)*BF.epaule;
   const vise=[B.x+E,Math.max(.8,B.y+.45),B.z+I];
   BF.camC=BF.camC?BF.camC.map((x,k)=>x+(vise[k]-x)*.18):vise;
@@ -324,7 +406,7 @@ function cameraBF(v,asp){
   let s=BF.dist;
   try{
     const {bC,$g}=BF.M,ray=new BF.R.Ray({x:c[0],y:c[1],z:c[2]},{x:o[0],y:o[1],z:o[2]});
-    const hit=w.world.castRay(ray,BF.dist+.2,true,undefined,bC($g.STATIC,$g.STATIC),undefined,undefined,col=>{const p=col.parent();return !!p&&p.isFixed()&&!(w.railBodies&&w.railBodies.has(p.handle));});
+    const hit=w.world.castRay(ray,BF.dist+.2,true,undefined,bC($g.STATIC,$g.STATIC),undefined,undefined,col=>{const p=col.parent();return !!p&&p.isFixed();});
     if(hit)s=Math.max(.4,hit.timeOfImpact-.2);
   }catch(e){}
   BF.camD+=(s-BF.camD)*Math.min(1,(s<BF.camD?.4:.07));
@@ -332,35 +414,28 @@ function cameraBF(v,asp){
   return {oeil:[c[0]+o[0]*d,c[1]+o[1]*d,c[2]+o[2]*d],cible:c,fov:borne(2*Math.atan(Math.tan(32*RAD)/Math.max(asp,1)),55*RAD,80*RAD)};
 }
 
-/* ---------- interface : jauges en scotch, et le panneau de tous les réglages physiques ---------- */
-const ALCOOL_MOTS=x=>x<.3?'à jeun':x<.8?'pompette':x<1.4?'éméché':x<2?'bourré':x<2.6?'rond comme une queue de pelle':'ivre mort';
+/* ---------- interface ---------- */
 function majHudBF(){
   const h=$('hud');if(jeu!=='bagarre')return;
-  const html='<span class="etiq">Vie</span><span class="jauge"><i id="bf-vie"></i></span>'
-    +'<span class="etiq">Énergie</span><span class="jauge"><i id="bf-en"></i></span>'
-    +'<span class="etiq noir" id="bf-mot">Alcool</span><span class="jauge ivre"><i id="bf-al"></i></span>'
-    +'<span class="chrono"></span><span class="etiq blanc" id="bf-ko">K.O. 0</span>'
+  const html='<span class="etiq noir" id="bf-etat">contrôlé</span><span class="jauge ivre"><i id="bf-et"></i></span>'
+    +'<span class="chrono"></span><span class="etiq blanc" id="bf-ko">Au tapis : 0</span>'
     +(arbitre()?'<span class="etiq noir" id="bf-reg">G réglages</span>':'')
     +'<span class="etiq noir" id="astuce-bf">Clique pour jouer</span>';
   if(h._html!==html){h.innerHTML=html;h._html=html;}
 }
 function surimpressionBF(){
   const s=$('astuce-bf');if(s)s.hidden=document.pointerLockElement===cv||!BF.monde;
-  if(!BF.monde){const m=$('bf-mot');if(m)m.textContent='chargement de la physique…';return;}
+  const et=$('bf-etat');
+  if(!BF.monde){if(et)et.textContent='chargement de la physique…';return;}
   const h=BF.h[moiBF()];if(!h)return;
-  const F=BF.M.F,dk=h._meta?h._meta[4]/100:h.dk(),gl=dk*2.2;
-  const pose=(id,v,alerte)=>{const e=$(id);if(e){e.style.width=Math.round(borne(v,0,1)*100)+'%';e.parentNode.classList.toggle('alerte',!!alerte);}};
-  pose('bf-vie',h.hp/F.hpMax,h.hp<F.hpMax*.3);pose('bf-en',h.energy/F.energyMax,h.energy<F.energyMax*.25);pose('bf-al',gl/3);
-  const mot=h.ko?'K.O. !':gl.toFixed(1).replace('.',',')+' g/L · '+ALCOOL_MOTS(gl);
-  const m=$('bf-mot');if(m&&m.textContent!==mot)m.textContent=mot;
-  const ko='K.O. '+(BF.ko[moiBF()]||0),e=$('bf-ko');if(e&&e.textContent!==ko)e.textContent=ko;
+  const e=h.etat??0,mot=h.state==='au sol'?'au tapis':e<.15?'contrôlé':e<.5?'secoué':e<.85?'sonné':'étourdi';
+  if(et&&et.textContent!==mot)et.textContent=mot;
+  const j=$('bf-et');if(j)j.style.width=Math.round(e*100)+'%';
+  const ko='Au tapis : '+(BF.ko[moiBF()]||0),k=$('bf-ko');if(k&&k.textContent!==ko)k.textContent=ko;
 }
 async function basculerReglagesPhysiques(){
   if(!arbitre()||!BF.pret)return;
-  if(!BF.gui){
-    const {default:GUI}=await import('./lib/lil-gui.mjs');
-    BF.gui=construirePanneau(GUI);
-  }
+  if(!BF.gui){const {default:GUI}=await import('./lib/lil-gui.mjs');BF.gui=construirePanneau(GUI);}
   BF.guiVisible=!BF.guiVisible;BF.gui.domElement.style.display=BF.guiVisible?'':'none';
   if(BF.guiVisible&&document.pointerLockElement){sortieVoulue=true;document.exitPointerLock();}
 }
@@ -368,88 +443,67 @@ function construirePanneau(GUI){
   const {F,Lg}=BF.M,gui=new GUI({title:'Réglages physiques (G pour fermer)'});
   gui.domElement.style.zIndex=50;gui.domElement.classList.add('bf-gui');
   gui.onChange(()=>ecrireReglagesPhysiques());
-  const vus=new Set(),ajoute=(d,k,a,b,p,n)=>{vus.add(k);return d.add(F,k,a,b,p).name(n);};
-  let d=gui.addFolder('Ivresse');
-  ajoute(d,'drunk',0,1.3,.01,'ivresse');ajoute(d,'leanNoise',0,.4,.01,'inclinaison parasite');ajoute(d,'headingNoise',0,1.5,.01,'déviation direction');
-  ajoute(d,'stepNoise',0,.3,.005,'pieds mal placés (m)');ajoute(d,'staggerRate',0,1,.01,'titubements /s');ajoute(d,'staggerForce',0,3,.05,'force titubement');
-  ajoute(d,'soberRate',0,.05,.001,'dessoûle /s');ajoute(d,'drunkMuscleFrom',0,2,.05,'muscles qui lâchent à partir de');ajoute(d,'drunkMuscleTo',0,3,.05,'muscles au minimum à');
-  ajoute(d,'weakSway',0,3,.05,'tangage si fatigué');ajoute(d,'weakBuckle',0,6,.1,'genoux qui lâchent si fatigué');
-  d=gui.addFolder('Jambes');
-  ajoute(d,'legStrength',.3,1.5,.01,'force des jambes');ajoute(d,'legWobble',0,1,.01,'tension qui varie');ajoute(d,'buckleRate',0,2,.01,'genoux qui lâchent /s');
-  ajoute(d,'buckleDepth',0,1,.01,'force restante (lâcher)');ajoute(d,'buckleTime',.1,1.5,.01,'durée du lâcher (s)');ajoute(d,'kneeBend',0,1,.01,'genoux fléchis au repos');
-  ajoute(d,'heightK',200,5e3,50,'raideur verticale');ajoute(d,'heightD',0,800,10,'amortissement vertical');
-  d=gui.addFolder('Équilibre et pas');d.close();
-  ajoute(d,'assist',0,2,.01,'aide équilibre (0 = aucune)');ajoute(d,'assistPush',0,5,.05,'aide horizontale max');ajoute(d,'trunkK',0,2e3,10,'tronc tenu par la hanche');
-  ajoute(d,'stepTrigger',.02,.4,.005,'seuil de pas (m)');ajoute(d,'stepGain',.3,2,.01,'longueur des pas');ajoute(d,'swingTime',.15,.8,.01,"durée d'un pas (s)");
-  ajoute(d,'stepHeight',.02,.3,.005,'hauteur du pied');ajoute(d,'transferK',0,100,1,'vitesse transfert de poids');ajoute(d,'stanceWidth',0,.3,.005,'écart des pieds');
-  ajoute(d,'raibertK',0,1.5,.01,'Raibert : avance du pied');ajoute(d,'maxStep',.1,1.2,.01,'pas max (m)');
-  d=gui.addFolder('Contrôle (sensation de pilotage)');
-  ajoute(d,'control',0,1.5,.05,'contrôle (0 = pur ragdoll)');ajoute(d,'ctrlUpK',0,6e3,50,'buste maintenu droit');ajoute(d,'ctrlVelK',0,20,.5,'suivi de la vitesse voulue');
-  ajoute(d,'ctrlAccel',0,20,.5,'accélération max');ajoute(d,'ctrlLift',0,1.5,.05,'aide pour tenir la hauteur');ajoute(d,'ctrlTiltFade',5,60,1,'° où le contrôle lâche');
-  ajoute(d,'hitCtrlLoss',0,4,.1,'perte de contrôle sur un coup');ajoute(d,'inputLag',.02,1.5,.01,'temps de réponse (s)');ajoute(d,'pushImpulse',0,600,10,'poussée : force');
-  ajoute(d,'pushMomentum',0,3,.1,'poussée : élan du sprint');ajoute(d,'throw2Speed',4,30,.5,'chaise : vitesse de lancer');ajoute(d,'autoAimCone',0,3.1,.05,'visée auto : angle (rad)');
-  d=gui.addFolder('Corps, sprint et fatigue');d.close();
-  ajoute(d,'spineF',.5,6,.1,'colonne : raideur (Hz)');ajoute(d,'spineZ',.1,1.2,.05,'colonne : amortissement');ajoute(d,'spineBrace',1,4,.1,'gainage pendant un coup');
-  ajoute(d,'spineSway',0,.5,.01,'buste vers la jambe d’appui');ajoute(d,'sprintLeanAng',0,.6,.01,'sprint : bascule avant (rad)');ajoute(d,'sprintCtrlV',0,1,.05,'sprint : aide gardée');
-  ajoute(d,'cadenceMax',1,3,.05,'foulées/s max');ajoute(d,'muscleFullEnergy',.1,1,.05,'muscles pleins au-dessus de (énergie)');ajoute(d,'muscleMin',0,1,.02,'muscles à énergie nulle');
-  ajoute(d,'drunkMuscleLoss',0,1,.05,'perte de muscles ivre mort');ajoute(d,'energyRegen',0,20,.5,'récup. énergie au repos /s');ajoute(d,'energyRegenMove',0,10,.1,'récup. énergie en marchant /s');
-  ajoute(d,'shoveVmax',1,15,.5,'geste : vitesse max objet (m/s)');ajoute(d,'shoveJmax',50,800,10,'geste : poussée max (N·s)');
-  d=gui.addFolder('Déplacement');d.close();
-  ajoute(d,'walkSpeed',.2,2.5,.05,'vitesse marche');ajoute(d,'moveForce',.3,5,.05,'accélération max (inertie)');ajoute(d,'brakeForce',.05,3,.01,"freinage max (dur de s'arrêter)");
-  ajoute(d,'turnRate',.3,8,.05,'vitesse de rotation');ajoute(d,'sprintMul',1,4,.05,'sprint : vitesse (x marche)');ajoute(d,'sprintRamp',.2,4,.05,"sprint : temps d'accélération");
-  ajoute(d,'sprintCost',0,40,1,'sprint : énergie /s');ajoute(d,'massScale',.5,2,.05,'poids du corps (relancer la manche)');
-  d=gui.addFolder('Chute / relevé');d.close();
-  ajoute(d,'fallTilt',15,90,1,'inclinaison max (°)');ajoute(d,'fallHeight',.3,.9,.01,'affaissement max');ajoute(d,'fallenMinTime',.3,6,.1,'temps au sol (s)');
-  ajoute(d,'getupTime',.5,4,.05,'durée relevé (s)');ajoute(d,'getupFailChance',0,1,.01,'échec relevé (ivre)');ajoute(d,'fallenStiffness',0,.6,.01,'raideur au sol');
-  ajoute(d,'hardLand',1,10,.1,'atterrissage dur (m/s)');ajoute(d,'crashLand',2,15,.1,'atterrissage qui fait tomber (m/s)');
-  d=gui.addFolder('Saut / énergie');d.close();
-  ajoute(d,'jumpPush',.5,8,.05,'poussée du saut (x poids)');ajoute(d,'jumpCost',0,100,1,'coût saut');ajoute(d,'energyMax',20,300,5,'énergie max');
-  d=gui.addFolder('Baffes et vie');d.close();
+  const vus=new Set(CLES_PROFIL.map(c=>c[0])),ajoute=(d,k,a,b,p,n)=>{vus.add(k);return d.add(F,k,a,b,p).name(n);};
+  let d=gui.addFolder('État : contrôlé ↔ étourdi');
+  d.add(BF,'etat',0,1,.01).name('état (0 contrôlé, 1 étourdi)').listen();
+  for(const [p,titre] of [['controle','Profil CONTRÔLÉ (état 0)'],['etourdi','Profil ÉTOURDI (état 1)']]){
+    const f=gui.addFolder(titre);if(p==='etourdi')f.close();
+    let sous=null,groupe='';
+    for(const [k,a,b,pas,nom] of CLES_PROFIL){
+      const g=k.startsWith('Lg.')||/^(spine|trunk|head|arm|kdCap)/.test(k)?'Haut du corps (raideurs)':/^(fall|getup)/.test(k)?'Chute et relevé':/^(ctrl|control|assist|inputLag)/.test(k)?'Contrôle':'Ivresse, jambes';
+      if(g!==groupe){groupe=g;sous=f.addFolder(g);}
+      sous.add(PROFILS[p],k,a,b,pas).name(nom);
+    }
+  }
+  d=gui.addFolder('Pieds pilotés');
+  ajoute(d,'piedsPilotes',0,1,1,'pieds pilotés (0 = pieds physiques)');ajoute(d,'piedLevee',0,.4,.005,'hauteur du pied levé (m)');ajoute(d,'piedLisse',0,1,1,'trajectoire adoucie');ajoute(d,'piedSuivi',0,30,.5,'le pied suit sa cible (1/s)');ajoute(d,'piedRaideur',0,200,1,'raideur du pied sur sa cible (1/s)');ajoute(d,'piedForceMax',0,3000,10,'force max d’un pied (N)');ajoute(d,'piedVitesseMax',.5,20,.1,'vitesse max d’un pied (m/s)');ajoute(d,'piedRaideurRot',0,20,.1,'le pied s’oriente dans le cap');ajoute(d,'crouch',0,.4,.005,'bassin abaissé (m)');
+  ajoute(d,'walkSpeed',.2,4,.05,'vitesse marche');ajoute(d,'turnRate',.3,10,.05,'vitesse de rotation');ajoute(d,'sprintMul',1,4,.05,'sprint (x marche)');
+  ajoute(d,'stepTrigger',.02,.4,.005,'seuil de pas (m)');ajoute(d,'stepGain',.3,2,.01,'longueur des pas');ajoute(d,'swingTime',.1,.8,.01,"durée d'un pas (s)");
+  ajoute(d,'stanceWidth',0,.3,.005,'écart des pieds');ajoute(d,'raibertK',0,1.5,.01,'pied posé en avance (Raibert)');ajoute(d,'maxStep',.1,1.2,.01,'pas max (m)');
+  ajoute(d,'cadence0',.2,2,.05,'cadence au départ');ajoute(d,'cadenceK',0,1,.01,'cadence selon la vitesse');ajoute(d,'cadenceMax',1,3,.05,'cadence max');
+  ajoute(d,'swingFrac0',.1,.8,.01,'part du pas en l’air');ajoute(d,'kneeBend',0,1,.01,'genoux fléchis au repos');ajoute(d,'heightK',200,5e3,50,'raideur verticale');
+  d=gui.addFolder('Quille-massue');
+  ajoute(d,'massueImpulsion',0,80,1,'force par m/s de la quille');ajoute(d,'massueVitesseMin',0,10,.1,'vitesse min pour cogner (m/s)');
+  ajoute(d,'massueRecharge',0,2,.05,'délai entre deux coups (s)');ajoute(d,'massueLancer',0,1,1,'clic = lancer la quille (0/1)');
+  ajoute(d,'grabReachSmall',.3,2,.05,'portée pour ramasser');
+  d=gui.addFolder('Baffes');d.close();
   d.add(BF.reg,'botsCognent',0,1,1).name('les bots cognent (0/1)');
-  ajoute(d,'slapChargeTime',.3,3,.05,'temps de charge max (s)');ajoute(d,'slapCost',0,60,1,'énergie par charge');ajoute(d,'slapSpeedMax',8,40,.5,'vitesse bras max');
-  ajoute(d,'slapImpulse',20,800,5,'force de la baffe');ajoute(d,'slapLocal',0,1,.01,'part sur la zone touchée');ajoute(d,'slapDamage',1,80,1,'dégâts max');
-  ajoute(d,'slapKnockdown',0,1,.01,'seuil de chute');ajoute(d,'slapCurve',.5,3,.05,'courbe de puissance');ajoute(d,'slapLunge',0,10,.1,'le corps suit la baffe');
-  ajoute(d,'slapReact',0,1.5,.05,'élan du bras repris au corps');ajoute(d,'slapTwist',0,1.2,.01,'torsion du buste');ajoute(d,'fallDamage',0,15,.5,'dégâts de chute (par m/s)');
-  ajoute(d,'hpMax',20,300,5,'vie max');ajoute(d,'koTime',1,20,.5,'durée du K.O. (s)');ajoute(d,'punchStep',0,5,.05,'pas en avant au coup');
-  d=gui.addFolder('Objets / boire');d.close();
-  ajoute(d,'grabReach',.2,1.2,.01,'portée pour attraper');ajoute(d,'grabMaxMass',1,40,1,'masse max portable (kg)');ajoute(d,'throwSpeed',2,25,.5,'vitesse de lancer');
-  ajoute(d,'throwDamage',0,6,.1,'dégâts des objets lancés');ajoute(d,'drinkTime',.3,4,.05,'durée pour boire (s)');ajoute(d,'drinkEnergy',0,100,1,'énergie par verre');
-  ajoute(d,'drinkHeal',0,40,1,'vie par verre');ajoute(d,'drinkDrunk',0,.3,.01,'ivresse par verre');ajoute(d,'refillTime',1,60,1,'verres remplis après (s)');
-  d=gui.addFolder('Monde');d.close();
+  ajoute(d,'slapChargeTime',.3,3,.05,'temps de charge max (s)');ajoute(d,'slapSpeedMax',8,40,.5,'vitesse bras max');ajoute(d,'slapImpulse',20,800,5,'force de la baffe');
+  ajoute(d,'slapLocal',0,1,.01,'part sur la zone touchée');ajoute(d,'slapCurve',.5,3,.05,'courbe de puissance');ajoute(d,'slapLunge',0,10,.1,'le corps suit la baffe');
+  ajoute(d,'slapReact',0,1.5,.05,'élan du bras repris au corps');ajoute(d,'slapTwist',0,1.2,.01,'torsion du buste');ajoute(d,'punchStep',0,5,.05,'pas en avant au coup');
+  ajoute(d,'ragdollImpulse',20,800,5,'choc qui met au tapis');ajoute(d,'imbalanceImpulse',5,400,5,'choc qui déséquilibre');ajoute(d,'hitCtrlLoss',0,4,.1,'perte de contrôle sur un coup');
+  d=gui.addFolder('Monde et caméra');d.close();
   ajoute(d,'gravity',2,20,.1,'gravité');ajoute(d,'physicsHz',60,360,30,'pas physiques /s');ajoute(d,'solverIterations',1,20,1,'itérations du solveur');
   d.add(BF,'sens',5e-4,.008,5e-4).name('sensibilité souris');d.add(BF,'epaule',-.8,.8,.05).name('caméra : décalage épaule');d.add(BF,'dist',1.8,9,.1).name('caméra : distance');
-  /* tout le reste, sans exception */
-  d=gui.addFolder('Tous les autres paramètres');d.close();
+  d=gui.addFolder('Tous les autres paramètres du moteur');d.close();
   for(const k of Object.keys(F).sort()){
     if(vus.has(k)||typeof F[k]!=='number')continue;
     const v=F[k],max=v===0?1:Math.abs(v)*3,min=v<0?-max:0;
     d.add(F,k,min,max,Math.abs(v)>=10?1:Math.abs(v)>=1?.05:.005).name(k);
   }
-  d=gui.addFolder('Articulations (fréquence, amortissement, couple max)');d.close();
-  for(const a of Object.keys(Lg)){const s=d.addFolder(a);s.close();s.add(Lg[a],'f',.1,12,.05).name('raideur (Hz)');s.add(Lg[a],'z',.05,1.5,.01).name('amortissement');s.add(Lg[a],'max',1,1200,1).name('couple max');}
-  gui.add({f:()=>{if(!confirm('Revenir aux valeurs par défaut du jeu ?'))return;try{localStorage.removeItem(CLE_REGLAGES);}catch(e){}
-    Object.assign(F,JSON.parse(JSON.stringify(BF.F0)));for(const a in BF.L0)Object.assign(Lg[a],BF.L0[a]);gui.controllersRecursive().forEach(c=>c.updateDisplay());}},'f').name('Revenir aux réglages par défaut');
-  gui.add({f:()=>{const s=JSON.stringify(differences(),null,1);try{navigator.clipboard.writeText(s);}catch(e){}crier(0,0,'Copié !');}},'f').name('Copier mes réglages');
+  d=gui.addFolder('Articulations des jambes');d.close();
+  for(const a of Object.keys(Lg)){if(['neck','spine','shoulder','elbow'].includes(a))continue;const s=d.addFolder(a);s.close();
+    s.add(Lg[a],'f',.1,12,.05).name('raideur (Hz)');s.add(Lg[a],'z',.05,1.5,.01).name('amortissement');s.add(Lg[a],'max',1,1200,1).name('couple max');}
+  gui.add({f:()=>{if(!confirm('Revenir aux valeurs par défaut ?'))return;try{localStorage.removeItem(CLE_REGLAGES);}catch(e){}
+    Object.assign(F,JSON.parse(JSON.stringify(BF.F0)));for(const a in BF.L0)Object.assign(Lg[a],BF.L0[a]);
+    for(const p of ['controle','etourdi'])Object.assign(PROFILS[p],BF.P0[p]);gui.controllersRecursive().forEach(c=>c.updateDisplay());}},'f').name('Revenir aux réglages par défaut');
+  gui.add({f:()=>{const s=JSON.stringify(differences(),null,1);try{navigator.clipboard.writeText(s);}catch(e){}}},'f').name('Copier mes réglages');
   return gui;
 }
 
 JEUX.bagarre={
   nom:'Bagarre',role:null,
-  resume:'Un saloon, des ivrognes en vrais corps physiques : chaque pas, chaque baffe est simulé. Bois pour l’énergie, mais l’alcool te coupe les jambes.',
-  aide:{tous:'ZQSD/flèches : marcher · Maj : sprinter · souris : regarder · clic : baffe (maintenir pour armer) ou boire/lancer ce que tu tiens · clic droit ou E : prendre/lâcher (long = agripper un gros objet) · Espace : sauter · F : se relever · B : boire · C : pousser.'},
-  lumiere:{c:[0,0,0],o:[-11,11,-11,11,2,60]},
+  resume:'Des chevaux de papier debout, en vrais corps physiques. Tu pilotes les pieds, le reste suit. Ramasse une quille et cogne.',
+  aide:{tous:'ZQSD/flèches : marcher · Maj : sprinter · souris : regarder · clic : baffe (maintenir pour armer), ou coup de quille · clic droit ou E : ramasser/lâcher une quille · Espace : sauter · F : se relever · C : pousser.'},
+  lumiere:{c:[0,0,0],o:[-10,10,-10,10,2,50]},
   sol:()=>0,
   decor(){},lots:lotsBF,demarrer:demarrerBF,simuler:simulerBF,
   clic(b){if(etat!=='jeu')return;if(b===0){BF.souris.l=true;BF.souris.lTap=true;}else if(b===2){BF.souris.r=true;BF.souris.rTap=true;}},
-  relache(b){if(b===0){BF.souris.l=false;finirGeste();}else if(b===2)BF.souris.r=false;},
-  souris(dx,dy){
-    const h=BF.monde&&BF.h[moiBF()];
-    if(h&&h.drag&&BF.souris.l){gesteSouris(dx,dy);return;}
-    BF.lacet-=dx*BF.sens;BF.tangage=borne(BF.tangage+dy*BF.sens,-.15,1.2);
-  },
+  relache(b){if(b===0)BF.souris.l=false;else if(b===2)BF.souris.r=false;},
+  souris(dx,dy){BF.lacet-=dx*BF.sens;BF.tangage=borne(BF.tangage+dy*BF.sens,-.15,1.2);},
   touche(code){if(code==='Space')BF.saut=true;if(code==='KeyG')basculerReglagesPhysiques();},
   camera:cameraBF,
-  paquet:()=>{if(!BF.monde)return null;return paquetEntree(commandesLocales());},
+  paquet:()=>BF.monde?paquetEntree(commandesLocales()):null,
   recuPos(i,p){if(p)BF.entrees[i]=p;},
   etatHote:etatHoteBF,
   recuEtat:recuEtatBF,
@@ -457,14 +511,14 @@ JEUX.bagarre={
   etiquettes(){
     if(!BF.monde)return [];
     return BF.h.map((h,i)=>{if(!h||i===moiBF())return null;const p=h.parts.head.rb.translation();
-      return {p:[p.x,p.y+.35,p.z],nom:nomJoueur(i)+(BF.ko[i]?' · '+BF.ko[i]:''),hors:h.ko};}).filter(Boolean);
+      return {p:[p.x,p.y+.35,p.z],nom:nomJoueur(i)+(BF.ko[i]?' · '+BF.ko[i]:''),hors:h.state==='au sol'};}).filter(Boolean);
   },
   majHud:majHudBF,
   surimpression:surimpressionBF,
   fin(g){
-    if(!g.q||!g.q.length)return {titre:['Personne','ne gagne'],msg:'Pas un seul K.O. : tout le monde s’est contenté de boire.',n:0,unite:'K.O.'};
+    if(!g.q||!g.q.length)return {titre:['Personne','ne gagne'],msg:'Personne n’a mis personne au tapis.',n:0,unite:'chutes'};
     const n=BF.ko[g.q[0]]||0;
     return {titre:g.q.length>1?['Ex æquo','!']:[nomJoueur(g.q[0]),'gagne'],
-      msg:g.q.map(nomJoueur).join(' et ')+(g.q.length>1?' ont':' a')+' mis '+n+' adversaire'+(n>1?'s':'')+' K.O.',n,unite:'K.O.'};
+      msg:g.q.map(nomJoueur).join(' et ')+(g.q.length>1?' ont':' a')+' mis '+n+' adversaire'+(n>1?'s':'')+' au tapis.',n,unite:'chutes'};
   }
 };

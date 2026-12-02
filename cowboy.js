@@ -91,7 +91,7 @@ function construireLabyrinthe(N,graine){
   const prises=new Set([Math.floor(N/2)+','+Math.floor(N/2)]);
   const caseLibre=()=>{for(let k=0;k<60;k++){const i=Math.floor(e()*N),j=Math.floor(e()*N);
     if(prises.has(i+','+j)||(cb.pont&&j===cb.pont.j))continue;prises.add(i+','+j);return [i,j];}return null;};
-  for(let k=0;k<Math.round(N*N/9);k++){const c=caseLibre();if(c)cb.bosses.push({x:o+(c[0]+.5)*C,z:o+(c[1]+.5)*C,r:.95,h:.34});}
+  caseLibre;  /* plus de bosses au sol */
   /* deux tuyaux dans le mur d'enceinte : on sort d'un côté, on ressort en face, comme si les bords se rejoignaient */
   cb.tunnels=[];
   const rangee=()=>{for(let k=0;k<40;k++){const v=1+Math.floor(e()*(N-2));if(!(cb.pont&&v===cb.pont.j)&&v!==Math.floor(N/2))return v;}return 1;};
@@ -108,6 +108,18 @@ const centreCase=(i,j)=>[(i-(cb.N-1)/2)*CB.C,(j-(cb.N-1)/2)*CB.C];
 function hauteurPont(x,z){
   const p=cb.pont;if(!p||Math.abs(z-p.z)>CB.PONT_L/2||x<p.x0||x>p.x1)return null;
   const u=x-p.x0,L=p.x1-p.x0;return CB.PONT_H*Math.min(1,u/p.R,(L-u)/p.R);
+}
+/* sous une rampe trop basse pour passer, c'est plein : on est repoussé dehors (sur le côté ou vers le bas de la rampe) */
+function sousLePont(o){
+  const p=cb.pont;if(!p)return;
+  const r=o.cow?.32:CB.R_Q,demi=CB.PONT_L/2+r;
+  if(Math.abs(o.z-p.z)>demi||o.x<p.x0-r||o.x>p.x1+r)return;
+  const h=hauteurPont(borne(o.x,p.x0,p.x1),p.z);
+  if(h===null||h<=.6||h>=2.25||o.y>=h-.6)return;  /* basse : on monte dessus ; haute : on passe dessous */
+  const u=o.x-p.x0,L=p.x1-p.x0,versOuest=u<L/2;
+  const xEntree=versOuest?p.x0+p.R*.6/CB.PONT_H:p.x1-p.R*.6/CB.PONT_H;  /* là où la rampe ne fait plus que 60 cm */
+  const dz=(o.z>p.z?1:-1)*demi-(o.z-p.z),dx=xEntree-o.x;
+  if(Math.abs(dz)<Math.abs(dx))o.z+=dz;else o.x+=dx;
 }
 /* le sol sous les pieds : bosses, et le pont si on est dessus (et pas dessous) */
 function solCB(x,z,y){
@@ -217,7 +229,13 @@ function bougerCB(o,[dx,dz],dt,R){
   const sp=Math.hypot(o.vx,o.vz);
   if(!o.cow&&sp>.2){let d=Math.atan2(o.vx,o.vz)-o.cap;d=Math.atan2(Math.sin(d),Math.cos(d));o.cap+=d*Math.min(1,dt*12);}
   o.pas+=sp*dt*(o.cow?2.6:6);
-  if(o.y<CB.HM-.1)sortirDesMurs(o,o.cow?CB.R_CHEVAL:CB.R_Q,cb.murs);  /* au-dessus des murs (sur le pont), on passe */
+  if(o.y<CB.HM-.1){
+    if(o.cow){  /* le cheval est long : on teste l'avant, le milieu et l'arrière du corps contre les murs */
+      for(const d of [.42,-.42,0]){const p={x:o.x+Math.sin(o.cap)*d,z:o.z+Math.cos(o.cap)*d};sortirDesMurs(p,.3,cb.murs);
+        o.x+=p.x-(o.x+Math.sin(o.cap)*d);o.z+=p.z-(o.z+Math.cos(o.cap)*d);}
+    }else sortirDesMurs(o,CB.R_Q,cb.murs);  /* au-dessus des murs (sur le pont), on passe */
+  }
+  sousLePont(o);
   const sol=solCB(o.x,o.z,o.y);  /* hors du pont, on tombe */
   if(o.vy>0||o.y>sol+.03){o.vy-=G*dt;o.y+=o.vy*dt;if(o.y<=sol){o.y=sol;o.vy=0;}}else{o.y=sol;o.vy=0;}
   traverser(o);
