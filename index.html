@@ -162,7 +162,7 @@ body[data-jeu=bowling] #hud,#hud:empty{display:none}
 .etiq.bande{width:24px;height:24px;padding:0;margin-right:-6px}.etiq.bande.perdue{opacity:.18}
 #hud .etiq[hidden]{display:none}
 /* bagarre : jauges d'énergie et d'alcool, en scotch */
-.jauge{display:inline-block;width:88px;height:16px;background:var(--ruban-blanc) center/260px 65px;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-left:-8px}
+.jauge{display:inline-block;width:74px;height:16px;background:var(--ruban-blanc) center/260px 65px;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-left:-8px}
 .jauge i{display:block;height:100%;width:50%;background:var(--ruban) center/260px 65px;transition:width .2s}
 .jauge.ivre i{background:var(--ruban-noir) center/260px 65px}
 .jauge.alerte{animation:clignote .5s infinite alternate}@keyframes clignote{to{opacity:.35}}
@@ -176,7 +176,8 @@ body[data-jeu=bowling] #hud,#hud:empty{display:none}
 /* commandes tactiles : joystick à gauche, boutons à droite ; on regarde ou on vise en glissant le doigt */
 #tactile{position:fixed;inset:0;pointer-events:none;display:none}
 .tactile.en-jeu #tactile{display:block}
-.tactile #astuce-cb,.tactile #astuce-tk,.tactile #astuce-bg{display:none!important}
+.tactile #astuce-cb,.tactile #astuce-tk,.tactile #astuce-bf,.tactile #bf-reg{display:none!important}
+.bf-gui{max-height:80vh;overflow:auto}
 .tactile #outils{display:none}
 .tactile #reseau-jeu{display:none}
 #joy{position:absolute;left:22px;bottom:22px;width:150px;height:150px;border-radius:50%;pointer-events:auto;touch-action:none;
@@ -463,7 +464,7 @@ function sauter(i){
   if(ok)bip(260,.25,'triangle',.2,3);
   return ok;
 }
-function crier(x,z,mot){cris.push({x,z,age:0,el:[],mot});}
+function crier(x,z,mot,y){cris.push({x,z,y,age:0,el:[],mot});}
 function eclabousser(x,z,h,fin,mot,y0,flaque){
   const al=(a,b)=>a+Math.random()*(b-a);y0=y0||0;
   for(let i=0;i<170;i++){
@@ -1875,7 +1876,7 @@ function surimpression(){
       if(!el){el=document.createElement('div');el.className='cri';el.textContent=c.mot;
         const cadreVue=document.createElement('div');cadreVue.className='vue';cadreVue.appendChild(el);document.body.insertBefore(cadreVue,$('outils'));c.el[i]=cadreVue;el=cadreVue;}
       Object.assign(el.style,{left:v.x+'px',top:v.y+'px',width:v.w+'px',height:v.h+'px'});
-      const m=v.VP,p=[c.x,.9+c.age*.35,-c.z],k=[0,1,3].map(l=>m[l]*p[0]+m[4+l]*p[1]+m[8+l]*p[2]+m[12+l]),s=el.firstChild;
+      const m=v.VP,p=[c.x,(c.y??.9)+c.age*.35,-c.z],k=[0,1,3].map(l=>m[l]*p[0]+m[4+l]*p[1]+m[8+l]*p[2]+m[12+l]),s=el.firstChild;
       const x=(k[0]/k[2]+1)/2*v.w,y=(1-k[1]/k[2])/2*v.h,vu=k[2]>1&&x>-40&&x<v.w+40;
       const pop=c.age<.4?1-Math.exp(-10*c.age)*Math.cos(20*c.age):1, taille=borne(5/Math.sqrt(k[2]),.55,1.15)*borne(v.w/700,.55,1);
       s.style.display=vu?'':'none';s.style.left=borne(x,v.w*.3,v.w*.7)+'px';s.style.top=borne(y,v.h*.17,v.h*.8)+'px';
@@ -2275,7 +2276,7 @@ function appuiPrincipal(){
 }
 
 /* ---------- commandes et boucle ---------- */
-const codesJeu=new Set([...COMMANDES.flatMap(c=>Object.values(c)),'Space']);
+const codesJeu=new Set([...COMMANDES.flatMap(c=>Object.values(c)),'Space','ShiftLeft','ShiftRight','KeyE','KeyB','KeyC','KeyF','KeyG']);
 function basculer(){
   partage=!partage;$('mode').textContent=partage?'Vue unique (V)':'Écran partagé (V)';
   for(const c of cris)c.el.forEach(e=>e.remove());cris.forEach(c=>c.el=[]);
@@ -2296,7 +2297,7 @@ function actionTactile(a){
 function boutonsTactiles(){  /* les boutons changent selon le jeu et le rôle */
   let b=[];
   if(jeu==='bowling')b=jeLance()?[['cloche',enCloche?'Roulé':'Cloche']]:[['saut','Saut']];
-  else if(jeu==='bagarre')b=[['lasso','Cogner'],['ramener','Prendre']];
+  else if(jeu==='bagarre')b=[['lasso','Baffe'],['ramener','Prendre'],['saut','Saut']];
   else if(jeu==='cowboy'){const o=cb.j[ligne?ligne.moi:0];b=o&&o.cow?[['lasso','Lasso'],['ramener','Ramener'],['saut','Saut']]:[['saut','Saut']];}
   const cle=b.map(x=>x.join(':')).join('|');
   const tb=$('tboutons');if(tb._cle===cle)return;tb._cle=cle;
@@ -2305,7 +2306,7 @@ function boutonsTactiles(){  /* les boutons changent selon le jeu et le rôle */
 }
 $('tboutons').addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();actionTactile(b.dataset.a);boutonsTactiles();});
 /* relâcher le bouton : pour les gestes qu'on arme (le coup de la bagarre) */
-for(const ev of ['pointerup','pointercancel','pointerleave'])$('tboutons').addEventListener(ev,e=>{const b=e.target.closest('button');if(b&&b.dataset.a==='lasso'&&etat==='jeu'&&JEUX[jeu].relache)JEUX[jeu].relache(0);});
+for(const ev of ['pointerup','pointercancel','pointerleave'])$('tboutons').addEventListener(ev,e=>{const b=e.target.closest('button');if(b&&etat==='jeu'&&JEUX[jeu].relache){if(b.dataset.a==='lasso')JEUX[jeu].relache(0);else if(b.dataset.a==='ramener')JEUX[jeu].relache(2);}});
 $('tpause').addEventListener('pointerdown',e=>{e.preventDefault();if(etat==='jeu'&&(!ligne||ligne.hote))pauseHote(!enPause);});
 /* le joystick : il appuie sur les flèches, en huit directions */
 function joystick(e){
@@ -2425,7 +2426,7 @@ function lancer(data){
 }
 </script>
 <script src="cowboy.js"></script>
-<script src="tanks.js"></script><script src="ragdoll.js"></script>
+<script src="tanks.js"></script><script src="bagarre.js"></script>
 <script>
 window.claude?.hot?.snapshot(()=>({scores}));
 window.claude?.hot?.ready?window.claude.hot.ready(lancer):lancer(window.claude?.hot?.data??{});

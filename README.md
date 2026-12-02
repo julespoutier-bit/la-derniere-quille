@@ -4,7 +4,7 @@ Trois petits jeux en ligne, de 2 à 9 joueurs, dans le navigateur (WebGL2), tout
 
 - **Bowling** : une boule (un petit bonhomme) lance ; les quilles foncent vers la ligne rouge.
 - **Cowboy** : une boule de bowling rouge sur un cheval de papier attrape au lasso les quilles qui fuient dans un labyrinthe, avec un pont (on peut en tomber ou en sauter), des bosses et deux tuyaux dans le mur d'enceinte : on sort d'un côté, on ressort en face avec un petit saut. Flèches pour bouger, souris pour regarder, Espace pour sauter, clic pour lancer le lasso, clic droit pour le ramener. Une quille libre délivre les captives en les touchant. Le cowboy gagne s'il attrape tout le monde avant la fin (5 min par défaut).
-- **Bagarre** : des bonshommes aux pieds énormes, ventre et tête en boules de bowling, grosses mains, dans un bar de papier. Les jambes obéissent au joueur ; tout le haut du corps est simulé (particules et contraintes XPBD), et l'alcool rend vraiment les articulations molles. On boit des quilles pour garder de l'énergie (elles te cognent le crâne au passage), on cogne (clic : plus tu le gardes enfoncé, plus ça part fort), on attrape et lance chaises et quilles (clic droit, puis clic). Seuls les pieds sont pilotés, et ils marchent « pour de vrai » : chaque pied se pose là où il faut pour rattraper le centre de masse (point de capture, façon Raibert), si bien qu'une bousculade fait faire des pas de rattrapage. Les muscles faiblissent avec la fatigue et l'alcool, les jambes flanchent, on titube, et se relever peut rater. Chaque coup entame la santé. Le plus de K.O. gagne.
+- **Bagarre** : le moteur de « Baffes ivres au saloon », repris tel quel (`baffes-moteur.js`) : physique de corps rigides Rapier (`lib/rapier.mjs`), articulations pilotées en PD, marche active à la Raibert, ivresse, muscles, baffes armées, objets à prendre, boire, lancer, traîner, saloon avec balcon et rambardes qui cassent. C'est l'hôte qui fait tourner la physique ; les autres envoient leurs commandes. **G** ouvre le panneau de tous les réglages physiques (gardés dans le navigateur). Commandes : ZQSD/flèches, Maj sprint, souris, clic (maintenir pour armer), clic droit ou E prendre/lâcher (long = agripper), Espace saut, F se relever, B boire, C pousser.
 - **Tanks** (en pause, retiré du menu pour l'instant) : chacun son tank de papier, trois bandes rouges pour trois vies. Flèches pour avancer et tourner, souris pour viser, clic pour tirer une quille-roquette. Le dernier debout gagne.
 
 Échap : l'hôte met la partie en pause, pour reprendre ou revenir au menu.
@@ -32,6 +32,6 @@ Pour essayer seul sur un écran, ajouter `?local` à l'adresse : les boutons *Lo
 
 **Sur téléphone** : joystick à gauche, boutons à droite (Saut, Lasso, Ramener, Cloche) ; on glisse le doigt sur l'écran pour regarder, et le tireur glisse pour viser puis lâche pour tirer.
 
-`index.html` (moteur, salon, bowling), `cowboy.js`, `ragdoll.js` (bagarre), `tanks.js` et la texture `papier.jpg`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
+`index.html` (moteur, salon, bowling), `cowboy.js`, `bagarre.js` + `baffes-moteur.js` (bagarre), `tanks.js` et la texture `papier.jpg`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
 
 Codé avec Claude (Anthropic).
