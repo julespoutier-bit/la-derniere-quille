@@ -35,3 +35,7 @@ Pour essayer seul sur un écran, ajouter `?local` à l'adresse : les boutons *Lo
 `index.html` (moteur, salon, bowling), `cowboy.js`, `bagarre.js` + `baffes-moteur.js` (bagarre), `tanks.js` et la texture `papier.jpg`, sans dépendance à installer. Nécessite un navigateur avec WebGL2.
 
 Codé avec Claude (Anthropic).
+
+## Direction artistique
+
+DA « papier rouge » : interface en papier rouge déchiré (bords, tranche rose, ombre) et texte blanc, gros mots en lettres de scotch blanc (`img/lettres/`), chiffres en bouts de scotch (`img/ruban_blanc.png`), petit texte en Helvetica, curseur en petite quille. Textures dans `img/` ; `papier.jpg` reste la texture de la 3D.

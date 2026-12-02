@@ -448,10 +448,10 @@ function cameraBF(v,asp){
 /* ---------- interface ---------- */
 function majHudBF(){
   const h=$('hud');if(jeu!=='bagarre')return;
-  const html='<span class="etiq noir" id="bf-etat">contrôlé</span><span class="jauge ivre"><i id="bf-et"></i></span>'
-    +'<span class="chrono"></span><span class="etiq blanc" id="bf-ko">Au tapis : 0</span>'
-    +(arbitre()?'<span class="etiq noir" id="bf-reg">G réglages</span>':'')
-    +'<span class="etiq noir" id="astuce-bf">Clique pour jouer</span>';
+  const html='<span class="etiq"><span><span class="leg">État</span><span id="bf-etat">contrôlé</span></span><span class="jauge ivre"><i id="bf-et"></i></span></span>'
+    +'<span class="etiq"><span class="chrono"></span></span><span class="etiq"><span class="leg" style="margin:0">Au tapis</span><span id="bf-ko"></span></span>'
+    +(arbitre()?'<span class="etiq petit" id="bf-reg">G réglages</span>':'')
+    +'<span class="etiq petit" id="astuce-bf">Clique pour jouer</span>';
   if(h._html!==html){h.innerHTML=html;h._html=html;}
 }
 function surimpressionBF(){
@@ -462,7 +462,7 @@ function surimpressionBF(){
   const e=h.etat??0,mot=h.state==='au sol'?'au tapis':e<.15?'contrôlé':e<.5?'secoué':e<.85?'sonné':'étourdi';
   if(et&&et.textContent!==mot)et.textContent=mot;
   const j=$('bf-et');if(j)j.style.width=Math.round(e*100)+'%';
-  const ko='Au tapis : '+(BF.ko[moiBF()]||0),k=$('bf-ko');if(k&&k.textContent!==ko)k.textContent=ko;
+  const k=$('bf-ko');if(k)chiffresRuban(k,String(BF.ko[moiBF()]||0),'',34);
 }
 async function basculerReglagesPhysiques(){
   if(!arbitre()||!BF.pret)return;

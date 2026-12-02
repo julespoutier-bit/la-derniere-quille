@@ -423,8 +423,8 @@ function majHudCowboy(){
   const h=$('hud');if(jeu!=='cowboy'){return;}
   const moi=moiCB(),o=cb.j[moi],l=libres().length,n=cb.j.filter(a=>a&&!a.cow).length;
   const role=o?(o.cow?'Tu es le cowboy':o.pris?'Capturée !':'Tu es une quille'):'';
-  const html='<span class="etiq'+(o&&o.pris?' noir':'')+'">'+role+'</span><span class="chrono"></span><span class="etiq blanc">Libres '+l+'/'+n+'</span>'
-    +'<span class="etiq noir" id="astuce-cb">Clique pour prendre la souris</span>';
+  const html='<span class="etiq">'+role+'</span><span class="etiq"><span class="chrono"></span></span><span class="etiq"><span><span class="leg">Libres</span>'+l+' / '+n+'</span></span>'
+    +'<span class="etiq petit" id="astuce-cb">Clique pour prendre la souris</span>';
   if(h._html!==html){h.innerHTML=html;h._html=html;}
 }
 /* ---------- dessin ---------- */
